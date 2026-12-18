@@ -99,7 +99,11 @@
 
   /* ---- chapter list: mark the chapter in the middle of the screen ---- */
   var railLinks = Array.prototype.slice.call(document.querySelectorAll('[data-rail]'));
+  var railNav = document.querySelector('.rail');
+  var railCurrent;
   function updateRail() {
+    // the list is hidden on small screens: then skip the layout reads
+    if (!railNav || railNav.offsetParent === null) return;
     var mid = window.innerHeight / 2;
     var current = null;
     railLinks.forEach(function (a) {
@@ -108,6 +112,8 @@
       var r = section.getBoundingClientRect();
       if (r.top <= mid && r.bottom > mid) current = a;
     });
+    if (current === railCurrent) return;
+    railCurrent = current;
     railLinks.forEach(function (a) {
       if (a === current) a.setAttribute('aria-current', 'step');
       else a.removeAttribute('aria-current');

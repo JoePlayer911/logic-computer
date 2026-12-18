@@ -254,7 +254,11 @@ a:hover { color: var(--paper); }
   .scroll-cue { bottom: 12px; font-size: 0.85rem; }
   .callout { font-size: 0.75rem; padding: 2px 7px; }
 }
-@media (hover: none) { .panel__hint { display: none; } }
+/* touch screens: the model only follows the scroll; touches go straight to the page */
+@media (hover: none) {
+  .panel__hint, .tester, .stage__drag { display: none; }
+  .stage__canvas { pointer-events: none; touch-action: auto; cursor: auto; }
+}
 
 @media (max-width: 599px) {
   .bar__nav a:not(.bar__call) { display: none; }

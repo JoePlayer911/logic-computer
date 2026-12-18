@@ -647,11 +647,11 @@ export function mount(stage, site) {
 
   // phones already have dense screens, so they skip the extra smoothing pass
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: !(touch && dpr >= 2), powerPreference: 'high-performance' });
-  let pixelRatio = Math.min(dpr, touch ? 1.5 : small ? 1.5 : 1.75);
+  let pixelRatio = Math.min(dpr, touch ? 1.35 : small ? 1.5 : 1.75);
   renderer.setPixelRatio(pixelRatio);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.05;
-  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.enabled = !touch; // shadows double the drawing work; phones go without
   renderer.shadowMap.type = touch ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
 
   const scene = new THREE.Scene();
@@ -666,7 +666,7 @@ export function mount(stage, site) {
   const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 80);
   const lamp = new THREE.SpotLight(0xffe0b5, 90, 0, 0.55, 0.65, 2);
   lamp.position.set(-2.4, 5.6, 2.6);
-  lamp.castShadow = true;
+  lamp.castShadow = !touch;
   lamp.shadow.mapSize.set(touch ? 512 : small ? 1024 : 2048, touch ? 512 : small ? 1024 : 2048);
   lamp.shadow.bias = -0.0004;
   lamp.shadow.normalBias = 0.02;
@@ -754,6 +754,7 @@ export function mount(stage, site) {
     return { x: e.clientX - r.left, y: e.clientY - r.top, w: r.width, h: r.height };
   }
   window.addEventListener('pointermove', (e) => {
+    if (touch || e.pointerType === 'touch') return;
     const p = localPoint(e);
     pointer.overUI = !!(e.target.closest && e.target.closest('.panel, .bar, .rail, .svc__text, a, button, select'));
     pointer.x = p.x; pointer.y = p.y;
@@ -771,6 +772,7 @@ export function mount(stage, site) {
   document.addEventListener('mouseout', (e) => { if (!e.relatedTarget) { pointer.inside = false; dirty = true; } });
 
   canvas.addEventListener('pointerdown', (e) => {
+    if (touch || e.pointerType === 'touch') return;
     const p = localPoint(e);
     if (e.pointerType === 'touch') {
       pointer.x = p.x; pointer.y = p.y; pointer.inside = true;
@@ -970,12 +972,17 @@ export function mount(stage, site) {
     // callouts
     callouts.forEach((co) => {
       const w = co.obj ? calloutWeight(s, co.name) : 0;
-      if (w < 0.05) { co.el.style.opacity = '0'; return; }
+      if (w < 0.05) {
+        if (co.shown !== '0') { co.el.style.opacity = '0'; co.shown = '0'; }
+        return;
+      }
       co.obj.getWorldPosition(wp);
       wp.project(camera);
-      const x = (wp.x * 0.5 + 0.5) * size.w, y = (-wp.y * 0.5 + 0.5) * size.h;
-      co.el.style.opacity = String(smooth(0.3, 1, w));
-      co.el.style.transform = `translate(${x}px, ${y}px)`;
+      const x = Math.round((wp.x * 0.5 + 0.5) * size.w), y = Math.round((-wp.y * 0.5 + 0.5) * size.h);
+      const op = smooth(0.3, 1, w).toFixed(2);
+      if (co.shown !== op) { co.el.style.opacity = op; co.shown = op; }
+      const tr = `translate(${x}px, ${y}px)`;
+      if (co.pos !== tr) { co.el.style.transform = tr; co.pos = tr; }
     });
   }
 
@@ -1005,6 +1012,7 @@ export function mount(stage, site) {
 
   /* ---- loop ---- */
   let dirty = true;
+  let lastDraw = 0;
   let running = false;
   let visible = true;
   let last = performance.now();
@@ -1045,8 +1053,13 @@ export function mount(stage, site) {
     // the tester only listens while the keyboard is on screen
     if (tester.active && mode === 'story' && Math.round(fShown) !== kbIndex) tester.stop();
     const animating = !reduce.matches && (lensShown || (state.flip > 0.98 && (state.flow > 0.98 || state.heat > 0.5)));
-    if (dirty || animating || before !== fShown) {
-      apply(state, time, dt);
+    const wanted = dirty || animating || before !== fShown;
+    if (wanted && touch && now - lastDraw < 31) {
+      dirty = true; // draw on a later frame
+    } else if (wanted) {
+      const drawDt = Math.min(0.1, (now - lastDraw) / 1000);
+      lastDraw = now;
+      apply(state, time, drawDt);
       draw(state);
       dirty = false;
       watchSpeed(dt);
