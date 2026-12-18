@@ -377,6 +377,60 @@
      "过热或烧焦气味"
     ]
    }
+  },
+  {
+   "slug": "mouse-switch-replacement",
+   "key": "mouse",
+   "name": {
+    "id": "Ganti Switch Mouse",
+    "en": "Mouse switch replacement",
+    "zh": "鼠标微动更换"
+   },
+   "short": {
+    "id": "Mouse",
+    "en": "Mouse",
+    "zh": "鼠标"
+   },
+   "line": {
+    "id": "Klik dobel atau tidak terbaca? Switch mouse diganti baru.",
+    "en": "Double-clicking or missing clicks? The mouse switch is replaced.",
+    "zh": "双击或点击失灵？更换鼠标微动。"
+   },
+   "intro": {
+    "id": "Logic Computer sekarang menerima servis ganti switch mouse.",
+    "en": "Logic Computer now replaces mouse switches.",
+    "zh": "Logic Computer 现在提供鼠标微动更换服务。"
+   },
+   "body": {
+    "id": "Switch adalah tombol kecil di bawah klik kiri dan klik kanan. Setelah lama dipakai, switch bisa aus. Teknisi kami membuka mouse dan mengganti switch yang aus dengan yang baru.",
+    "en": "The switch is the small button under the left and right click. After long use it can wear out. Our technicians open the mouse and replace the worn switch with a new one.",
+    "zh": "微动是鼠标左右键下面的小开关，用久了会磨损。我们的技术人员拆开鼠标，把磨损的微动换成新的。"
+   },
+   "listTitle": {
+    "id": "Gejala Umum",
+    "en": "Common Symptoms",
+    "zh": "常见症状"
+   },
+   "list": {
+    "id": [
+     "Satu klik terbaca dua kali",
+     "Klik tidak terbaca",
+     "Tombol terasa macet atau lembek",
+     "Saat drag, tarikan terlepas sendiri"
+    ],
+    "en": [
+     "One click registers as two",
+     "Clicks do not register",
+     "The button feels stuck or soft",
+     "Dragging lets go by itself"
+    ],
+    "zh": [
+     "单击变成双击",
+     "点击没有反应",
+     "按键卡住或发软",
+     "拖动时自己松开"
+    ]
+   }
   }
  ],
  "strings": {
@@ -410,15 +464,10 @@
    "en": "Laptop and computer repair in Yogyakarta",
    "zh": "日惹笔记本和电脑维修"
   },
-  "hero.title": {
-   "id": "Laptop rusak? Bawa ke Jl. Hayam Wuruk 29.",
-   "en": "Broken laptop? Bring it to Jl. Hayam Wuruk 29.",
-   "zh": "笔记本坏了？请带到 Hayam Wuruk 路29号。"
-  },
   "hero.lead": {
-   "id": "Kami mengganti layar, keyboard, dan engsel, menambah RAM dan SSD, memperbaiki mainboard, dan mengganti thermal paste.",
-   "en": "We replace screens, keyboards and hinges, add RAM and SSDs, repair mainboards and renew thermal paste.",
-   "zh": "我们更换屏幕、键盘和铰链，加装内存和SSD，维修主板，更换导热膏。"
+   "id": "Kami mengganti layar, keyboard, dan engsel, menambah RAM dan SSD, memperbaiki mainboard, mengganti thermal paste, dan sekarang juga mengganti switch mouse.",
+   "en": "We replace screens, keyboards and hinges, add RAM and SSDs, repair mainboards, renew thermal paste, and now also replace mouse switches.",
+   "zh": "我们更换屏幕、键盘和铰链，加装内存和SSD，维修主板，更换导热膏，现在也更换鼠标微动。"
   },
   "hero.hours": {
    "id": "Lokasi dan jam buka",
@@ -678,6 +727,121 @@
    "id": "© Logic Computer, Yogyakarta",
    "en": "© Logic Computer, Yogyakarta",
    "zh": "© Logic Computer，日惹"
+  },
+  "hero.title.pre": {
+   "id": "Laptop rusak? Bawa ke ",
+   "en": "Broken laptop? Bring it to ",
+   "zh": "笔记本坏了？请带到"
+  },
+  "hero.title.link": {
+   "id": "toko kami",
+   "en": "our shop",
+   "zh": "我们的店"
+  },
+  "hero.title.post": {
+   "id": ".",
+   "en": ".",
+   "zh": "。"
+  },
+  "scroll.cue": {
+   "id": "Scroll ke bawah",
+   "en": "Scroll down",
+   "zh": "向下滚动"
+  },
+  "mouse.after": {
+   "id": "Switch lama dilepas, lalu switch baru dipasang.",
+   "en": "The old switch comes out and a new one goes in.",
+   "zh": "拆下旧微动，装上新的。"
+  },
+  "callout.switch": {
+   "id": "Switch",
+   "en": "Switch",
+   "zh": "微动"
+  },
+  "lite.slow": {
+   "id": "Koneksi lambat, jadi versi ringan ditampilkan dulu. Versi lengkap tetap dimuat.",
+   "en": "The connection is slow, so the light version is shown first. The full version keeps loading.",
+   "zh": "网络较慢，先显示简易版。完整版仍在加载。"
+  },
+  "lite.ready": {
+   "id": "Versi lengkap sudah siap.",
+   "en": "The full version is ready.",
+   "zh": "完整版已准备好。"
+  },
+  "lite.switch": {
+   "id": "Ganti ke website lengkap",
+   "en": "Switch to the full website",
+   "zh": "切换到完整版"
+  },
+  "lite.stay": {
+   "id": "Tetap versi ringan",
+   "en": "Keep the light version",
+   "zh": "继续使用简易版"
+  },
+  "faq.title": {
+   "id": "Pertanyaan umum",
+   "en": "Common questions",
+   "zh": "常见问题"
+  },
+  "faq.q1": {
+   "id": "Di mana alamat Logic Computer?",
+   "en": "Where is Logic Computer?",
+   "zh": "Logic Computer 在哪里？"
+  },
+  "faq.a1": {
+   "id": "Jl. Hayam Wuruk No. 29, Tegal Panggung, Danurejan, Kota Yogyakarta 55212.",
+   "en": "Jl. Hayam Wuruk No. 29, Tegal Panggung, Danurejan, Yogyakarta 55212, Indonesia.",
+   "zh": "印度尼西亚日惹市 Danurejan 区 Tegal Panggung, Hayam Wuruk 路29号，邮编55212。"
+  },
+  "faq.q2": {
+   "id": "Kapan Logic Computer buka?",
+   "en": "When is Logic Computer open?",
+   "zh": "Logic Computer 的营业时间？"
+  },
+  "faq.a2": {
+   "id": "Senin sampai Jumat pukul 08.00–20.00, Sabtu pukul 08.00–18.00. Hari Minggu tutup.",
+   "en": "Monday to Friday from 8 AM to 8 PM, Saturday from 8 AM to 6 PM. Closed on Sunday.",
+   "zh": "周一至周五上午8点至晚上8点，周六上午8点至下午6点，周日休息。"
+  },
+  "faq.q3": {
+   "id": "Apa saja yang bisa diservis di Logic Computer?",
+   "en": "What does Logic Computer repair?",
+   "zh": "Logic Computer 可以维修什么？"
+  },
+  "faq.a3": {
+   "id": "Penggantian LCD, penggantian keyboard, perbaikan engsel, tambah RAM, pasang SSD, penggantian thermal paste, servis mainboard, dan ganti switch mouse.",
+   "en": "LCD replacement, keyboard replacement, hinge repair, RAM upgrades, SSD installation, thermal paste replacement, mainboard service and mouse switch replacement.",
+   "zh": "LCD更换、键盘更换、铰链修复、内存升级、SSD安装、更换导热膏、主板维修和鼠标微动更换。"
+  },
+  "faq.q4": {
+   "id": "Bagaimana cara menghubungi Logic Computer?",
+   "en": "How do I contact Logic Computer?",
+   "zh": "怎么联系 Logic Computer？"
+  },
+  "faq.a4": {
+   "id": "Telepon 0851-0364-1188, atau datang langsung ke toko.",
+   "en": "Call 0851-0364-1188, or come to the shop.",
+   "zh": "请致电 0851-0364-1188，或直接到店。"
+  },
+  "title.home": {
+   "id": "Logic Computer, servis laptop di Yogyakarta",
+   "en": "Logic Computer, laptop repair in Yogyakarta",
+   "zh": "Logic Computer，日惹笔记本维修"
+  },
+  "desc.home": {
+   "id": "Servis laptop dan komputer di Jl. Hayam Wuruk 29, Yogyakarta: ganti layar, keyboard, dan engsel, tambah RAM dan SSD, servis mainboard, ganti thermal paste, dan ganti switch mouse. Telepon 0851-0364-1188.",
+   "en": "Laptop and computer repair at Jl. Hayam Wuruk 29, Yogyakarta: screens, keyboards, hinges, RAM and SSD upgrades, mainboard service, thermal paste and mouse switches. Call 0851-0364-1188.",
+   "zh": "日惹 Hayam Wuruk 路29号的笔记本和电脑维修：屏幕、键盘、铰链、内存和SSD升级、主板维修、导热膏和鼠标微动。电话 0851-0364-1188。"
+  },
+  "desc.service": {
+   "id": "Logic Computer, Jl. Hayam Wuruk 29, Yogyakarta. Telepon 0851-0364-1188.",
+   "en": "Logic Computer, Jl. Hayam Wuruk 29, Yogyakarta. Call 0851-0364-1188.",
+   "zh": "Logic Computer，日惹 Hayam Wuruk 路29号。电话 0851-0364-1188。"
+  },
+  "home": {
+   "id": "Beranda",
+   "en": "Home",
+   "zh": "首页"
   }
  },
  "contact": {
@@ -728,6 +892,11 @@
     8,
     18
    ]
+  ],
+  "baseUrl": "https://joeplayer911.github.io/logic-computer/",
+  "geo": [
+   -7.793313194380614,
+   110.37050441476663
   ]
  }
 }

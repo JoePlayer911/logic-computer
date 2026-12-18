@@ -26,6 +26,7 @@ const BASE = {
   tx: 0, ty: 0.25, tz: 0, az: -28, el: 30, r: 7.2,
   lid: 0, flip: 0, screws: 0, cover: 0, crack: 0, thermal: 0, heat: 0.2,
   cooler: 0, paste: 0, ram: 0, ramAway: 0, ssd: 0, flow: 0, lens: 0, missing: 0, bent: 0,
+  mouseOpen: 0, mouseSw: 0,
   screen: 'pattern', callouts: []
 };
 const NUM_KEYS = Object.keys(BASE).filter((k) => typeof BASE[k] === 'number');
@@ -41,7 +42,9 @@ const KF = {
   thermal: { ...OPENED, tx: -0.45, ty: GUTS_Y + 0.05, tz: 0.35, az: -6, el: 64, r: 4.4, thermal: 1, heat: 1, callouts: ['cpu', 'fan'] },
   paste: { ...OPENED, tx: -0.3, ty: GUTS_Y + 0.05, tz: 0.35, az: 8, el: 56, r: 3.3, cooler: 1, paste: 1, callouts: ['paste'] },
   board: { ...OPENED, tx: 0, ty: GUTS_Y + 0.05, tz: 0.3, az: 0, el: 72, r: 5.4, flow: 1, paste: 1 },
-  visit: { tx: 0, ty: 0.75, tz: -0.5, az: 24, el: 12, r: 7.6, lid: 1, paste: 1, screen: 'visit' }
+  mouse: { tx: 2.3, ty: 0.1, tz: 0.8, az: 28, el: 50, r: 2.6, lid: 1, paste: 1, mouseOpen: 1, callouts: ['switch'] },
+  mousefix: { tx: 2.25, ty: 0.08, tz: 0.75, az: 10, el: 58, r: 2.3, lid: 1, paste: 1, mouseOpen: 1, mouseSw: 1, callouts: ['switch'] },
+  visit: { tx: 0, ty: 0.75, tz: -0.5, az: 24, el: 12, r: 7.6, lid: 1, paste: 1, mouseSw: 1, screen: 'visit' }
 };
 const SINGLE = {
   lcd: [{ ...KF.lcd, crack: 1 }, { ...KF.lcd, crack: 0 }],
@@ -50,7 +53,8 @@ const SINGLE = {
   ram: [{ ...KF.ram, ram: 0, ramAway: 1 }, { ...KF.ram, ram: 0, ramAway: 0 }],
   ssd: [{ ...KF.ssd, ssd: 1 }, { ...KF.ssd, ssd: 0 }],
   thermal: [{ ...KF.thermal }, { ...KF.paste }],
-  board: [{ ...KF.board, flow: 0 }, { ...KF.board, flow: 1 }]
+  board: [{ ...KF.board, flow: 0 }, { ...KF.board, flow: 1 }],
+  mouse: [{ ...KF.mouse }, { ...KF.mousefix }]
 };
 /* Some changes run in order inside one transition (close the lid, flip, unscrew, lift the cover).
    Each window is the part of the transition [0..1] in which that value changes. */
@@ -90,6 +94,14 @@ function evaluate(seq, f, out) {
   out.screen = t < 0.5 ? A.screen : B.screen;
   out.A = A; out.B = B; out.t = t;
   return out;
+}
+
+function snapshot(st) {
+  const o = {};
+  for (const p of NUM_KEYS) o[p] = st[p];
+  o.screen = st.screen;
+  o.callouts = st.t < 0.5 ? st.A.callouts : st.B.callouts;
+  return o;
 }
 
 function calloutWeight(state, name) {
@@ -505,7 +517,36 @@ function buildScene(ctx) {
   };
   ctx.updateTraces(0, 0, false);
 
-  Object.assign(ctx.parts, { pivot, laptop, lid, cover, screws, cooler, blades, ram, ssd, pasteMat, keyMesh, keys, keyState, deck });
+  // mouse on the mat, front of the mouse toward -z
+  const mouse = new THREE.Group();
+  mouse.position.set(2.3, 0, 0.8);
+  mouse.rotation.y = -0.3;
+  scene.add(mouse);
+  const graphite = std({ color: 0x1c1f25, roughness: 0.45, metalness: 0.1 });
+  add(mouse, new THREE.CylinderGeometry(1, 1, 0.035, 40), graphite, 0.1, { pos: [0, 0.0175, 0] }).scale.set(0.3, 1, 0.5);
+  add(mouse, new THREE.BoxGeometry(0.36, 0.012, 0.62), std({ color: 0x1f6b45, roughness: 0.55 }), 0.18, { pos: [0, 0.041, 0] });
+  add(mouse, new THREE.BoxGeometry(0.08, 0.02, 0.08), chipMat, 0.2, { pos: [0, 0.057, 0.05] });
+  add(mouse, new THREE.CylinderGeometry(0.055, 0.055, 0.04, 24), std({ color: 0x111216, roughness: 0.9 }), 0.12,
+    { pos: [0, 0.1, -0.2], rot: [0, 0, Math.PI / 2] });
+  function mouseSwitch(bodyColor) {
+    const g = new THREE.Group();
+    add(g, new THREE.BoxGeometry(0.075, 0.045, 0.11), std({ color: bodyColor, roughness: 0.5 }), 0.15, { pos: [0, 0.0225, 0] });
+    add(g, new THREE.BoxGeometry(0.02, 0.012, 0.02), std({ color: 0xf2f2f2, roughness: 0.4 }), 0.15, { pos: [0, 0.051, 0] });
+    mouse.add(g);
+    return g;
+  }
+  mouseSwitch(0x101114).position.set(0.085, 0.047, -0.3);
+  const oldSwitch = mouseSwitch(0x4a4844);
+  const newSwitch = mouseSwitch(0x23408f);
+  const switchSeat = new THREE.Object3D();
+  switchSeat.position.set(-0.085, 0.08, -0.3);
+  mouse.add(switchSeat);
+  anchors.switch = switchSeat;
+  const mouseShell = new THREE.Group();
+  mouse.add(mouseShell);
+  add(mouseShell, new THREE.SphereGeometry(1, 40, 20, 0, Math.PI * 2, 0, Math.PI / 2), graphite, 0.12).scale.set(0.3, 0.19, 0.5);
+
+  Object.assign(ctx.parts, { mouseShell, oldSwitch, newSwitch, pivot, laptop, lid, cover, screws, cooler, blades, ram, ssd, pasteMat, keyMesh, keys, keyState, deck });
 }
 
 /* ---------------- screen drawing ---------------- */
@@ -651,6 +692,9 @@ export function mount(stage, site) {
     seq = pair.map(full);
   }
   let fTarget = 0, fShown = 0;
+  let jump = null;
+  const JUMP_MS = 1100;
+  const jumpTo = {};
   const kbIndex = beats.findIndex((b) => b.dataset.step === 'keyboard');
   const hoverNone = window.matchMedia('(hover: none)');
   let lensShown = false;
@@ -852,6 +896,13 @@ export function mount(stage, site) {
     P.cooler.rotation.z = -0.25 * ease(s.cooler);
     P.pasteMat.color.copy(PASTE_OLD).lerp(PASTE_NEW, s.paste);
     P.pasteMat.roughness = lerp(1, 0.3, s.paste);
+    // mouse: the top shell lifts off, the old switch goes to the mat, the new one goes in
+    const mo = ease(s.mouseOpen);
+    P.mouseShell.position.set(0.7 * mo, 0.035 + 0.3 * Math.sin(Math.PI * mo), 0);
+    P.mouseShell.rotation.z = -0.5 * Math.sin(Math.PI * mo);
+    const m1 = smooth(0, 0.5, s.mouseSw), m2 = smooth(0.5, 1, s.mouseSw);
+    P.oldSwitch.position.set(lerp(-0.085, -0.55, m1), lerp(0.047, 0, m1) + 0.25 * Math.sin(Math.PI * m1), lerp(-0.3, -0.25, m1));
+    P.newSwitch.position.set(lerp(-0.55, -0.085, m2), lerp(0, 0.047, m2) + 0.25 * Math.sin(Math.PI * m2), lerp(0.25, -0.3, m2));
     if (animate) P.blades.rotation.y += dt * (2 + 10 * s.heat) * (s.flip > 0.98 || s.lens > 0.5 ? 1 : 0);
     ctx.updateTraces(s.flow, time, animate);
     if (keysDirty || P.keyState.missing !== s.missing) {
@@ -951,21 +1002,37 @@ export function mount(stage, site) {
   function frame(now) {
     if (!running) return;
     requestAnimationFrame(frame);
+    if (site.isLite && site.isLite()) return; // light version: the 3D view is hidden
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
     const time = now / 1000;
+    const prevTarget = fTarget;
     if (mode === 'story') fTarget = scrollF();
     const before = fShown;
-    if (reduce.matches) fShown = mode === 'story' ? Math.round(fTarget) : fTarget;
-    else fShown += (fTarget - fShown) * (1 - Math.exp(-dt * (mode === 'story' ? 5 : 3)));
-    if (Math.abs(fTarget - fShown) < 1e-4) fShown = fTarget;
+    // A link click, Home/End or the scrollbar can move the page by several steps at once.
+    // Then the model goes straight to the new step instead of playing every step in between.
+    if (mode === 'story' && !reduce.matches && Math.abs(fTarget - prevTarget) > 1.2) {
+      jump = { from: snapshot(state), t0: now };
+    }
+    if (jump) {
+      const u = clamp((now - jump.t0) / JUMP_MS);
+      evaluate(seq, fTarget, jumpTo);
+      evaluate([jump.from, snapshot(jumpTo)], ease(u), state);
+      fShown = fTarget;
+      dirty = true;
+      if (u >= 1) jump = null;
+    } else {
+      if (reduce.matches) fShown = mode === 'story' ? Math.round(fTarget) : fTarget;
+      else fShown += (fTarget - fShown) * (1 - Math.exp(-dt * (mode === 'story' ? 5 : 3)));
+      if (Math.abs(fTarget - fShown) < 1e-4) fShown = fTarget;
+      evaluate(seq, fShown, state);
+    }
     if (mode === 'story' && !drag && (yaw !== 0 || pitch !== 0)) {
       const k = reduce.matches ? 1 : 1 - Math.exp(-dt * 2);
       yaw -= yaw * k; pitch -= pitch * k;
       if (Math.abs(yaw) < 0.01 && Math.abs(pitch) < 0.01) { yaw = 0; pitch = 0; }
       dirty = true;
     }
-    evaluate(seq, fShown, state);
     // the tester only listens while the keyboard is on screen
     if (tester.active && mode === 'story' && Math.round(fShown) !== kbIndex) tester.stop();
     const animating = !reduce.matches && (lensShown || (state.flip > 0.98 && (state.flow > 0.98 || state.heat > 0.5)));
@@ -994,6 +1061,11 @@ export function mount(stage, site) {
 
   resize();
   if (mode === 'story') { measure(); fTarget = scrollF(); fShown = fTarget; }
+  // draw once now, so the light version knows the full version is ready
+  evaluate(seq, fShown, state);
+  apply(state, performance.now() / 1000, 0);
+  draw(state);
   setRunning(!document.hidden);
   stage.classList.add('stage--ready');
+  document.dispatchEvent(new CustomEvent('logic:ready'));
 }

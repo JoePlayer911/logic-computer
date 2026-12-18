@@ -1,64 +1,49 @@
-/* Logic Computer: language switch, open/closed status, and loading of the 3D view.
+/* Logic Computer: language links, open/closed status, chapter list,
+   light version for slow connections, and loading of the 3D view.
    Classic script (defer). The 3D view is an ES module loaded with import(). */
 (function () {
   'use strict';
 
-  var LANGS = ['id', 'en', 'zh'];
+  var root = document.documentElement;
+  var lang = root.getAttribute('data-lang') || 'id';
   var dictEl = document.getElementById('i18n');
   var DICT = dictEl ? JSON.parse(dictEl.textContent) : {};
   var scriptSrc = document.currentScript && document.currentScript.src;
   var reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-
-  function pickLang() {
-    var fromUrl = new URLSearchParams(location.search).get('lang');
-    if (LANGS.indexOf(fromUrl) >= 0) return fromUrl;
-    try {
-      var saved = localStorage.getItem('logic-lang');
-      if (LANGS.indexOf(saved) >= 0) return saved;
-    } catch (e) { /* storage blocked: use the default */ }
-    return 'id';
-  }
-
-  var lang = pickLang();
+  var LITE_AFTER_MS = 5000;
 
   function t(key, vars) {
-    var entry = DICT[key];
-    var text = entry ? (entry[lang] != null ? entry[lang] : entry.id) : key;
+    var text = DICT[key] != null ? String(DICT[key]) : key;
     if (vars) {
-      Object.keys(vars).forEach(function (name) {
-        text = String(text).split('{' + name + '}').join(vars[name]);
-      });
+      Object.keys(vars).forEach(function (name) { text = text.split('{' + name + '}').join(vars[name]); });
     }
     return text;
   }
 
-  function applyLang() {
-    document.documentElement.lang = lang === 'zh' ? 'zh-Hans' : lang;
-    document.querySelectorAll('[data-i18n]').forEach(function (el) {
-      el.textContent = t(el.getAttribute('data-i18n'));
-    });
-    document.querySelectorAll('[data-i18n-attr]').forEach(function (el) {
-      el.getAttribute('data-i18n-attr').split(';').forEach(function (pair) {
-        var bits = pair.split(':');
-        if (bits.length === 2) el.setAttribute(bits[0].trim(), t(bits[1].trim()));
-      });
-    });
-    document.querySelectorAll('[data-lang-select]').forEach(function (sel) { sel.value = lang; });
-    renderStatus();
-    document.dispatchEvent(new CustomEvent('logic:lang', { detail: { lang: lang } }));
+  /* ---- language: each language has its own pages ---- */
+  document.querySelectorAll('[data-lang-select]').forEach(function (sel) {
+    sel.addEventListener('change', function () { location.href = sel.value + location.hash; });
+  });
+  if (window.matchMedia('(hover: none)').matches) {
+    document.querySelectorAll('[data-hint][data-touch]').forEach(function (el) { el.textContent = el.getAttribute('data-touch'); });
   }
 
-  function setLang(next) {
-    if (LANGS.indexOf(next) < 0 || next === lang) return;
-    lang = next;
-    try { localStorage.setItem('logic-lang', lang); } catch (e) { /* ignore */ }
-    var url = new URL(location.href);
-    if (url.searchParams.has('lang')) {
-      url.searchParams.set('lang', lang);
-      history.replaceState(null, '', url);
-    }
-    applyLang();
-  }
+  /* ---- links inside the page jump straight to their chapter ----
+     The 3D view then moves directly to that step (js/laptop.js sees the jump)
+     instead of playing every step in between. */
+  document.addEventListener('click', function (e) {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    var a = e.target.closest && e.target.closest('a[href^="#"]');
+    if (!a) return;
+    var id = a.getAttribute('href').slice(1);
+    var target = id && document.getElementById(id);
+    if (!target) return;
+    e.preventDefault();
+    window.scrollTo({ top: target.getBoundingClientRect().top + window.scrollY, behavior: 'instant' });
+    if (history.pushState) history.pushState(null, '', '#' + id);
+    if (!target.hasAttribute('tabindex')) target.setAttribute('tabindex', '-1');
+    target.focus({ preventScroll: true });
+  });
 
   /* ---- open / closed, in Yogyakarta time (Asia/Jakarta, UTC+7) ---- */
   var HOURS = [null, [8, 20], [8, 20], [8, 20], [8, 20], [8, 20], [8, 18]]; // index 0 = Sunday
@@ -90,7 +75,7 @@
       var h = HOURS[d];
       if (!h) continue;
       if (step === 0 && now.minutes >= h[0] * 60) continue;
-      var dayName = step === 0 ? t('day.today') : step === 1 ? t('day.tomorrow') : DICT.days[lang][d];
+      var dayName = step === 0 ? t('day.today') : step === 1 ? t('day.tomorrow') : (DICT.days || [])[d];
       return { open: false, text: t('status.closed', { day: dayName, time: clock(h[0]) }) };
     }
     return { open: false, text: '' };
@@ -112,55 +97,7 @@
     });
   }
 
-  /* ---- 3D view ---- */
-  function hasWebGL() {
-    try {
-      var c = document.createElement('canvas');
-      return !!(window.WebGL2RenderingContext && c.getContext('webgl2'));
-    } catch (e) { return false; }
-  }
-
-  function stageFailed(stage) {
-    stage.classList.add('stage--failed');
-    var status = stage.querySelector('.stage__status');
-    if (status) {
-      status.setAttribute('data-i18n', 'stage.error');
-      status.textContent = t('stage.error');
-    }
-  }
-
-  function loadStages() {
-    var stages = document.querySelectorAll('[data-stage]');
-    if (!stages.length) return;
-    if (!hasWebGL()) { stages.forEach(stageFailed); return; }
-    var moduleUrl = new URL('laptop.js', scriptSrc || location.href).href;
-    import(moduleUrl).then(function (mod) {
-      stages.forEach(function (stage) {
-        try { mod.mount(stage, api); } catch (err) { console.error(err); stageFailed(stage); }
-      });
-    }).catch(function (err) {
-      console.error(err);
-      stages.forEach(stageFailed);
-    });
-  }
-
-  var api = {
-    t: t,
-    lang: function () { return lang; },
-    status: statusText,
-    reduceMotion: reduceMotion
-  };
-  window.LogicSite = api;
-
-  document.querySelectorAll('[data-lang-select]').forEach(function (sel) {
-    sel.addEventListener('change', function () { setLang(sel.value); });
-  });
-
-  if (window.matchMedia('(hover: none)').matches) {
-    document.querySelectorAll('[data-hint]').forEach(function (el) { el.setAttribute('data-i18n', 'hint.touch'); });
-  }
-
-  /* ---- chapter rail: mark the chapter in the middle of the screen ---- */
+  /* ---- chapter list: mark the chapter in the middle of the screen ---- */
   var railLinks = Array.prototype.slice.call(document.querySelectorAll('[data-rail]'));
   function updateRail() {
     var mid = window.innerHeight / 2;
@@ -186,7 +123,87 @@
     updateRail();
   }
 
-  applyLang();
+  /* ---- light version ----
+     If the 3D view is not ready 5 seconds after the page started loading
+     (or the browser asks to save data), the page switches to a plain layout.
+     The 3D view keeps loading; when it is ready, a bar offers the full version. */
+  var stages = document.querySelectorAll('[data-stage]');
+  var bar = document.querySelector('[data-litebar]');
+  var ready = false;
+  var lite = false;
+
+  function showBar(kind) {
+    if (!bar) return;
+    bar.hidden = false;
+    bar.querySelector('[data-litebar-text]').textContent = t(kind === 'ready' ? 'lite.ready' : kind === 'error' ? 'stage.error' : 'lite.slow');
+    bar.querySelector('[data-lite-full]').hidden = kind !== 'ready';
+    bar.querySelector('[data-lite-stay]').hidden = false;
+  }
+  function enterLite() {
+    if (ready || lite || !stages.length) return;
+    lite = true;
+    root.classList.add('lite');
+    showBar('slow');
+  }
+  if (bar) {
+    bar.querySelector('[data-lite-full]').addEventListener('click', function () {
+      lite = false;
+      root.classList.remove('lite');
+      bar.hidden = true;
+    });
+    bar.querySelector('[data-lite-stay]').addEventListener('click', function () { bar.hidden = true; });
+  }
+  document.addEventListener('logic:ready', function () {
+    ready = true;
+    if (lite) showBar('ready');
+  });
+  var conn = navigator.connection;
+  var slowNet = !!(conn && (conn.saveData || /(^|-)2g$/.test(conn.effectiveType || '')));
+  if (stages.length) {
+    if (slowNet) enterLite();
+    else setTimeout(enterLite, Math.max(0, LITE_AFTER_MS - performance.now()));
+  }
+
+  /* ---- 3D view ---- */
+  function hasWebGL() {
+    try {
+      var c = document.createElement('canvas');
+      return !!(window.WebGL2RenderingContext && c.getContext('webgl2'));
+    } catch (e) { return false; }
+  }
+
+  function stageFailed(stage) {
+    stage.classList.add('stage--failed');
+    ready = false;
+    lite = true;
+    root.classList.add('lite');
+    showBar('error');
+  }
+
+  function loadStages() {
+    if (!stages.length) return;
+    if (!hasWebGL()) { stages.forEach(stageFailed); return; }
+    var moduleUrl = new URL('laptop.js', scriptSrc || location.href).href;
+    import(moduleUrl).then(function (mod) {
+      stages.forEach(function (stage) {
+        try { mod.mount(stage, api); } catch (err) { console.error(err); stageFailed(stage); }
+      });
+    }).catch(function (err) {
+      console.error(err);
+      stages.forEach(stageFailed);
+    });
+  }
+
+  var api = {
+    t: t,
+    lang: function () { return lang; },
+    status: statusText,
+    reduceMotion: reduceMotion,
+    isLite: function () { return root.classList.contains('lite'); }
+  };
+  window.LogicSite = api;
+
+  renderStatus();
   setInterval(function () {
     renderStatus();
     document.dispatchEvent(new CustomEvent('logic:status'));

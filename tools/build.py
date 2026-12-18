@@ -1,19 +1,33 @@
-"""Build index.html and the 7 service pages from content/site.json.
+"""Build every page of the site from content/site.json.
 
 Run from the repository root:  python -X utf8 tools/build.py
-The HTML holds the Indonesian text, so the pages read fine without JavaScript.
-js/site.js swaps the text to English or Chinese from the dictionary in each page.
+
+Each language gets its own static pages, so search engines can read all three:
+  Indonesian (default) in the root folder, English in en/, Chinese in zh/.
+The pages read fine without JavaScript. Also writes sitemap.xml.
 """
 import json
+from datetime import date
 from html import escape
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SITE = json.loads((ROOT / 'content' / 'site.json').read_text(encoding='utf8'))
 SERVICES = SITE['services']
-STRINGS = dict(SITE['strings'])
+STRINGS = SITE['strings']
 CONTACT = SITE['contact']
+BASE = CONTACT['baseUrl']
 BY_KEY = {s['key']: s for s in SERVICES}
+
+LANGS = ['id', 'en', 'zh']
+DIRS = {'id': '', 'en': 'en/', 'zh': 'zh/'}
+HTML_LANG = {'id': 'id', 'en': 'en', 'zh': 'zh-Hans'}
+OG_LOCALE = {'id': 'id_ID', 'en': 'en_US', 'zh': 'zh_CN'}
+LANG_NAMES = {'id': 'Bahasa Indonesia', 'en': 'English', 'zh': '中文'}
+STORY = ['lcd', 'keyboard', 'hinge', 'ram', 'ssd', 'thermal', 'mainboard', 'mouse']
+CALLOUTS = ['hinge', 'screws', 'battery', 'ram', 'ssd', 'cpu', 'fan', 'paste', 'switch']
+# strings that js/site.js and js/laptop.js need at run time
+RUNTIME = ['kb.count', 'status.open', 'status.closed', 'day.today', 'day.tomorrow', 'stage.error', 'lite.slow', 'lite.ready']
 
 THREE = '0.170.0'
 IMPORTMAP = json.dumps({'imports': {
@@ -21,122 +35,209 @@ IMPORTMAP = json.dumps({'imports': {
     'three/addons/': f'https://cdn.jsdelivr.net/npm/three@{THREE}/examples/jsm/',
 }})
 
-# page titles live in the dictionary too, so the tab title follows the language
-STRINGS['title.home'] = {'id': 'Logic Computer, servis laptop di Yogyakarta',
-                         'en': 'Logic Computer, laptop repair in Yogyakarta',
-                         'zh': 'Logic Computer，日惹笔记本维修'}
-for s in SERVICES:
-    k = s['key']
-    STRINGS[f'title.{k}'] = {l: f"{s['name'][l]}, Logic Computer Yogyakarta" for l in ('id', 'en', 'zh')}
-    for field in ('name', 'short', 'line', 'intro', 'body', 'listTitle'):
-        STRINGS[f'svc.{k}.{field}'] = s[field]
-    for i in range(len(s['list']['id'])):
-        STRINGS[f'svc.{k}.list.{i}'] = {l: s['list'][l][i] for l in ('id', 'en', 'zh')}
-for i in range(len(CONTACT['address']['id'])):
-    STRINGS[f'addr.{i}'] = {l: CONTACT['address'][l][i] for l in ('id', 'en', 'zh')}
+L = 'id'   # language of the page being built
+A = ''     # path from the page to the site root ('' or '../')
+
+
+def raw(key):
+    v = STRINGS[key]
+    return v[L] if isinstance(v, dict) else v
 
 
 def t(key):
-    """Indonesian text for the static HTML."""
-    return escape(STRINGS[key]['id'])
+    return escape(raw(key))
 
 
-def tag(name, key, attrs='', extra=''):
-    return f'<{name} data-i18n="{key}"{attrs}>{t(key)}{extra}</{name}>'
+def svc(k, field):
+    return escape(BY_KEY[k][field][L])
 
 
-def dictionary_script():
-    data = json.dumps(STRINGS, ensure_ascii=False, separators=(',', ':'))
-    data = data.replace('</', '<\\/')
-    return f'<script type="application/json" id="i18n">{data}</script>'
+def page_path(lang, name):
+    """Path of a page from the site root, as used in URLs."""
+    return DIRS[lang] + ('' if name == 'index.html' else name)
 
 
-def json_ld():
-    addr = CONTACT['address']['id']
-    data = {
+def link(lang, name, hash_=''):
+    """Relative link from the current page to a page in any language."""
+    target = A + page_path(lang, name)
+    return (target or './') + hash_
+
+
+def home(hash_=''):
+    return link(L, 'index.html', hash_)
+
+
+def absolute(lang, name):
+    return BASE + page_path(lang, name)
+
+
+# ---------------- structured data (schema.org JSON-LD) ----------------
+def ld(data):
+    text = json.dumps(data, ensure_ascii=False).replace('</', '<\\/')
+    return f'<script type="application/ld+json">{text}</script>\n'
+
+
+def business():
+    addr = CONTACT['address']
+    return {
         '@context': 'https://schema.org',
         '@type': 'LocalBusiness',
+        '@id': BASE + '#business',
         'name': 'Logic Computer',
+        'url': absolute(L, 'index.html'),
+        'image': BASE + 'assets/og.png',
+        'logo': BASE + 'assets/logic-mark.svg',
+        'description': raw('hero.lead'),
         'telephone': '+62 851-0364-1188',
         'address': {
             '@type': 'PostalAddress',
-            'streetAddress': 'Jl. Hayam Wuruk No. 29, Tegal Panggung',
+            'streetAddress': 'Jl. Hayam Wuruk No. 29, Tegal Panggung, Danurejan',
             'addressLocality': 'Yogyakarta',
             'addressRegion': 'Daerah Istimewa Yogyakarta',
             'postalCode': '55212',
             'addressCountry': 'ID',
         },
+        'geo': {'@type': 'GeoCoordinates', 'latitude': CONTACT['geo'][0], 'longitude': CONTACT['geo'][1]},
         'hasMap': CONTACT['mapsLink'],
+        'areaServed': {'@type': 'City', 'name': 'Yogyakarta'},
         'openingHoursSpecification': [
             {'@type': 'OpeningHoursSpecification',
-             'dayOfWeek': ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'],
-             'opens': '08:00', 'closes': '20:00'},
+             'dayOfWeek': ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'], 'opens': '08:00', 'closes': '20:00'},
             {'@type': 'OpeningHoursSpecification', 'dayOfWeek': 'Saturday', 'opens': '08:00', 'closes': '18:00'},
         ],
+        'hasOfferCatalog': {
+            '@type': 'OfferCatalog',
+            'name': raw('nav.services'),
+            'itemListElement': [
+                {'@type': 'Offer', 'itemOffered': {
+                    '@type': 'Service', 'name': s['name'][L], 'description': s['line'][L],
+                    'url': absolute(L, s['slug'] + '.html')}}
+                for s in SERVICES],
+        },
     }
-    return '<script type="application/ld+json">' + json.dumps(data, ensure_ascii=False) + '</script>'
 
 
-def head(title_key, description, extra=''):
+def faq_ld():
+    return {
+        '@context': 'https://schema.org',
+        '@type': 'FAQPage',
+        'inLanguage': HTML_LANG[L],
+        'mainEntity': [
+            {'@type': 'Question', 'name': raw(f'faq.q{i}'),
+             'acceptedAnswer': {'@type': 'Answer', 'text': raw(f'faq.a{i}')}}
+            for i in range(1, 5)],
+    }
+
+
+def service_ld(s):
+    return [
+        {
+            '@context': 'https://schema.org',
+            '@type': 'Service',
+            'name': s['name'][L],
+            'serviceType': s['name']['en'],
+            'description': s['line'][L] + ' ' + s['intro'][L],
+            'url': absolute(L, s['slug'] + '.html'),
+            'inLanguage': HTML_LANG[L],
+            'areaServed': {'@type': 'City', 'name': 'Yogyakarta'},
+            'provider': {'@id': BASE + '#business', '@type': 'LocalBusiness', 'name': 'Logic Computer',
+                         'telephone': '+62 851-0364-1188', 'url': absolute(L, 'index.html')},
+        },
+        {
+            '@context': 'https://schema.org',
+            '@type': 'BreadcrumbList',
+            'itemListElement': [
+                {'@type': 'ListItem', 'position': 1, 'name': 'Logic Computer', 'item': absolute(L, 'index.html')},
+                {'@type': 'ListItem', 'position': 2, 'name': s['name'][L], 'item': absolute(L, s['slug'] + '.html')},
+            ],
+        },
+    ]
+
+
+# ---------------- page parts ----------------
+def head(name, title, description, structured):
+    alternates = '\n'.join(
+        f'<link rel="alternate" hreflang="{HTML_LANG[x]}" href="{absolute(x, name)}">' for x in LANGS)
+    runtime = {k: raw(k) for k in RUNTIME}
+    runtime['days'] = STRINGS['days'][L]
+    runtime_json = json.dumps(runtime, ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/')
     return f'''<!DOCTYPE html>
-<html lang="id">
+<html lang="{HTML_LANG[L]}" data-lang="{L}" class="no-js">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title data-i18n="{title_key}">{t(title_key)}</title>
+<script>document.documentElement.className = 'js';</script>
+<title>{escape(title)}</title>
 <meta name="description" content="{escape(description)}">
-<meta property="og:title" content="{t(title_key)}">
+<link rel="canonical" href="{absolute(L, name)}">
+{alternates}
+<link rel="alternate" hreflang="x-default" href="{absolute('id', name)}">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Logic Computer">
+<meta property="og:title" content="{escape(title)}">
 <meta property="og:description" content="{escape(description)}">
+<meta property="og:url" content="{absolute(L, name)}">
+<meta property="og:image" content="{BASE}assets/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:locale" content="{OG_LOCALE[L]}">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#07080b">
-<link rel="icon" href="favicon.ico">
-<link rel="preload" href="assets/fonts/unbounded-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/site.css">
+<link rel="icon" href="{A}favicon.ico">
+<link rel="preload" href="{A}assets/fonts/unbounded-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="{A}css/site.css">
 <script type="importmap">{IMPORTMAP}</script>
-{extra}{dictionary_script()}
-<script src="js/site.js" defer></script>
+{structured}<script type="application/json" id="i18n">{runtime_json}</script>
+<script src="{A}js/site.js" defer></script>
 </head>
 '''
 
 
-def header(home_prefix):
-    return f'''<a class="skip" href="#main" data-i18n="skip">{t('skip')}</a>
+def header(name):
+    options = '\n'.join(
+        f'      <option value="{link(x, name)}"{" selected" if x == L else ""} lang="{HTML_LANG[x]}">{LANG_NAMES[x]}</option>'
+        for x in LANGS)
+    return f'''<a class="skip" href="#main">{t('skip')}</a>
 <header class="bar">
-  <a class="bar__brand" href="{home_prefix or './'}">
-    <img src="assets/logic-mark.svg" alt="" width="30" height="31">
+  <a class="bar__brand" href="{home()}">
+    <img src="{A}assets/logic-mark.svg" alt="" width="30" height="31">
     <span>Logic Computer</span>
   </a>
-  <nav class="bar__nav">
-    <a href="{home_prefix}#lcd" data-i18n="nav.services">{t('nav.services')}</a>
-    <a href="{home_prefix}#kunjungi" data-i18n="nav.visit">{t('nav.visit')}</a>
+  <nav class="bar__nav" aria-label="{t('nav.services')}">
+    <a href="{home('#lcd')}">{t('nav.services')}</a>
+    <a href="{home('#kunjungi')}">{t('nav.visit')}</a>
     <a class="bar__call" href="tel:{CONTACT['phoneTel']}">{CONTACT['phoneDisplay']}</a>
   </nav>
   <label class="bar__lang">
-    <span class="sr-only" data-i18n="lang.label">{t('lang.label')}</span>
+    <span class="sr-only">{t('lang.label')}</span>
     <select data-lang-select>
-      <option value="id">Bahasa Indonesia</option>
-      <option value="en">English</option>
-      <option value="zh">中文</option>
+{options}
     </select>
   </label>
 </header>
 '''
 
 
-CALLOUTS = ['hinge', 'screws', 'battery', 'ram', 'ssd', 'cpu', 'fan', 'paste']
+def lite_bar():
+    return f'''<div class="litebar" data-litebar hidden>
+  <p data-litebar-text></p>
+  <button type="button" class="btn btn--call" data-lite-full hidden>{t('lite.switch')}</button>
+  <button type="button" class="btn btn--quiet" data-lite-stay hidden>{t('lite.stay')}</button>
+</div>
+'''
 
 
 def stage(mode, service=None):
-    callouts = '\n'.join(
-        f'    <span class="callout" data-anchor="{a}" data-i18n="callout.{a}">{t("callout." + a)}</span>' for a in CALLOUTS)
+    callouts = '\n'.join(f'    <span class="callout" data-anchor="{a}">{t("callout." + a)}</span>' for a in CALLOUTS)
     attrs = f' data-service="{service}"' if service else ''
-    toggle = ''
+    extra = ''
     if mode == 'single':
-        toggle = f'''
-  <div class="stage__toggle" role="group" aria-label="{t('svc.view')}" data-i18n-attr="aria-label:svc.view">
-    <button type="button" data-view="0" aria-pressed="true" data-i18n="svc.before">{t('svc.before')}</button>
-    <button type="button" data-view="1" aria-pressed="false" data-i18n="svc.after">{t('svc.after')}</button>
+        extra = f'''
+  <div class="stage__toggle" role="group" aria-label="{t('svc.view')}">
+    <button type="button" data-view="0" aria-pressed="true">{t('svc.before')}</button>
+    <button type="button" data-view="1" aria-pressed="false">{t('svc.after')}</button>
   </div>
-  <p class="stage__drag" data-i18n="stage.drag">{t('stage.drag')}</p>'''
+  <p class="stage__drag">{t('stage.drag')}</p>'''
     return f'''<div class="stage stage--{mode}" data-stage data-mode="{mode}"{attrs}>
   <canvas class="stage__canvas" aria-hidden="true"></canvas>
   <div class="stage__lens" aria-hidden="true" hidden></div>
@@ -144,198 +245,193 @@ def stage(mode, service=None):
   <div class="stage__callouts" aria-hidden="true">
 {callouts}
   </div>
-  <p class="stage__status" role="status" data-i18n="stage.loading">{t('stage.loading')}</p>{toggle}
+  <p class="stage__status" role="status">{t('stage.loading')}</p>{extra}
 </div>
 '''
 
 
+def address_block():
+    return '<address>' + '<br>'.join(escape(x) for x in CONTACT['address'][L]) + '</address>'
+
+
+def call_button():
+    return f'<a class="btn btn--call" href="tel:{CONTACT["phoneTel"]}">{t("call")}</a>'
+
+
 def hours_table():
-    rows = [('1-5', 'hours.weekdays', 'hours.weekdaysTime'),
-            ('6', 'hours.sat', 'hours.satTime'),
-            ('0', 'hours.sun', 'hours.closed')]
-    body = '\n'.join(
-        f'      <tr data-days="{d}"><th scope="row" data-i18n="{a}">{t(a)}</th><td data-i18n="{b}">{t(b)}</td></tr>'
-        for d, a, b in rows)
+    rows = [('1-5', 'hours.weekdays', 'hours.weekdaysTime'), ('6', 'hours.sat', 'hours.satTime'), ('0', 'hours.sun', 'hours.closed')]
+    body = '\n'.join(f'      <tr data-days="{d}"><th scope="row">{t(a)}</th><td>{t(b)}</td></tr>' for d, a, b in rows)
     return f'''<table class="hours">
-      <caption class="sr-only" data-i18n="visit.hours">{t('visit.hours')}</caption>
+      <caption class="sr-only">{t('visit.hours')}</caption>
 {body}
     </table>'''
 
 
-def address_block():
-    lines = '<br>'.join(f'<span data-i18n="addr.{i}">{t(f"addr.{i}")}</span>' for i in range(len(CONTACT['address']['id'])))
-    return f'<address>{lines}</address>'
-
-
-def call_button(cls='btn btn--call'):
-    return f'<a class="{cls}" href="tel:{CONTACT["phoneTel"]}" data-i18n="call">{t("call")}</a>'
-
-
-def footer(home_prefix):
+def footer():
     return f'''<footer class="foot">
   <p>{address_block()}</p>
   <p><a href="tel:{CONTACT['phoneTel']}">{CONTACT['phoneDisplay']}</a></p>
-  <p data-i18n="footer">{t('footer')}</p>
+  <p>{t('footer')}</p>
 </footer>
-</body>
+{lite_bar()}</body>
 </html>
-'''
-
-
-def chapter_service(num, s, extra=''):
-    k = s['key']
-    return f'''  <section class="chapter" id="{k}">
-    <div class="beat" data-step="{'board' if k == 'mainboard' else k}">
-      <div class="panel">
-        <p class="panel__num">{num:02d}</p>
-        <h2 data-i18n="svc.{k}.name">{t(f'svc.{k}.name')}</h2>
-        <p data-i18n="svc.{k}.line">{t(f'svc.{k}.line')}</p>{extra}
-        <p><a class="more" href="{s['slug']}.html" data-i18n="details">{t('details')}</a></p>
-      </div>
-    </div>
-  </section>
 '''
 
 
 def keyboard_tester():
     return f'''
         <div class="tester" data-kb>
-          <button type="button" class="btn btn--quiet" data-kb-start data-i18n="kb.start">{t('kb.start')}</button>
+          <button type="button" class="btn btn--quiet" data-kb-start>{t('kb.start')}</button>
           <div class="tester__live" data-kb-live hidden>
-            <p data-i18n="kb.help">{t('kb.help')}</p>
+            <p>{t('kb.help')}</p>
             <p class="tester__count" data-kb-count aria-live="polite"></p>
-            <button type="button" class="btn btn--quiet" data-kb-stop data-i18n="kb.stop">{t('kb.stop')}</button>
+            <button type="button" class="btn btn--quiet" data-kb-stop>{t('kb.stop')}</button>
           </div>
         </div>'''
 
 
-def build_home():
-    order = ['lcd', 'keyboard', 'hinge', 'ram', 'ssd', 'thermal', 'mainboard']
-    desc = ('Servis laptop dan komputer di Jl. Hayam Wuruk 29, Yogyakarta: ganti layar, keyboard, dan engsel, '
-            'tambah RAM dan SSD, servis mainboard, ganti thermal paste. Telepon 0851-0364-1188.')
-    parts = [head('title.home', desc, json_ld() + '\n'), '<body class="page-home">\n', header(''), stage('story')]
+def more(k):
+    return f'<p><a class="more" href="{link(L, BY_KEY[k]["slug"] + ".html")}">{t("details")}</a></p>'
 
-    rail = '\n'.join(
-        f'    <li><a href="#{k}" data-rail="{k}" data-i18n="svc.{k}.short">{t(f"svc.{k}.short")}</a></li>' for k in order)
-    parts.append(f'''<nav class="rail" aria-label="{t('nav.services')}" data-i18n-attr="aria-label:nav.services">
+
+def beat(step, inner):
+    return f'''    <div class="beat" data-step="{step}">
+      <div class="panel">
+{inner}
+      </div>
+    </div>
+'''
+
+
+def chapter(num, k):
+    head_ = f'''        <p class="panel__num">{num:02d}</p>
+        <h2>{svc(k, 'name')}</h2>
+        <p>{svc(k, 'line')}</p>'''
+    if k == 'thermal':
+        return f'''  <section class="chapter chapter--double" id="thermal">
+{beat('thermal', head_ + chr(10) + f'        <p class="panel__note">{t("thermal.note")}</p>')}{beat('paste', f'        <p>{t("thermal.after")}</p>' + chr(10) + '        ' + more(k))}  </section>
+'''
+    if k == 'mouse':
+        return f'''  <section class="chapter chapter--double" id="mouse">
+{beat('mouse', head_)}{beat('mousefix', f'        <p>{t("mouse.after")}</p>' + chr(10) + '        ' + more(k))}  </section>
+'''
+    step = 'board' if k == 'mainboard' else k
+    extra = keyboard_tester() if k == 'keyboard' else ''
+    return f'''  <section class="chapter" id="{k}">
+{beat(step, head_ + extra + chr(10) + '        ' + more(k))}  </section>
+'''
+
+
+def faq_section():
+    items = '\n'.join(f'''    <div class="faq__item">
+      <h3>{t(f'faq.q{i}')}</h3>
+      <p>{t(f'faq.a{i}')}</p>
+    </div>''' for i in range(1, 5))
+    return f'''  <section class="faq" id="faq">
+    <h2>{t('faq.title')}</h2>
+{items}
+  </section>
+'''
+
+
+def build_home():
+    name = 'index.html'
+    parts = [head(name, raw('title.home'), raw('desc.home'), ld(business()) + ld(faq_ld())),
+             '<body class="page-home">\n', header(name), stage('story')]
+    rail = '\n'.join(f'    <li><a href="#{k}" data-rail="{k}">{svc(k, "short")}</a></li>' for k in STORY)
+    parts.append(f'''<nav class="rail" aria-label="{t('nav.services')}">
   <ol>
 {rail}
-    <li><a href="#kunjungi" data-rail="kunjungi" data-i18n="nav.visit">{t('nav.visit')}</a></li>
+    <li><a href="#kunjungi" data-rail="kunjungi">{t('nav.visit')}</a></li>
   </ol>
 </nav>
-''')
-    parts.append(f'''<main id="main">
+<main id="main">
   <section class="chapter chapter--hero" id="top">
     <div class="beat" data-step="hero">
       <div class="panel">
-        <p class="panel__eyebrow" data-i18n="hero.eyebrow">{t('hero.eyebrow')}</p>
-        <h1 data-i18n="hero.title">{t('hero.title')}</h1>
-        <p class="panel__lead" data-i18n="hero.lead">{t('hero.lead')}</p>
-        <p class="actions">{call_button()} <a class="btn btn--quiet" href="#kunjungi" data-i18n="hero.hours">{t('hero.hours')}</a></p>
-        <p class="panel__hint" data-hint data-i18n="hint.pointer">{t('hint.pointer')}</p>
+        <p class="panel__eyebrow">{t('hero.eyebrow')}</p>
+        <h1>{t('hero.title.pre')}<a class="hero__link" href="#kunjungi">{t('hero.title.link')}</a>{t('hero.title.post')}</h1>
+        <p class="panel__lead">{t('hero.lead')}</p>
+        <p class="actions">{call_button()} <a class="btn btn--quiet" href="#kunjungi">{t('hero.hours')}</a></p>
+        <p class="panel__hint" data-hint data-touch="{t('hint.touch')}">{t('hint.pointer')}</p>
       </div>
     </div>
+    <a class="scroll-cue" href="#lcd">
+      <span>{t('scroll.cue')}</span>
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 16.5 4.5 9l1.4-1.4 6.1 6.1 6.1-6.1L19.5 9z" fill="currentColor"/></svg>
+    </a>
   </section>
 ''')
-    num = 0
-    for k in order:
-        s = BY_KEY[k]
-        num += 1
+    for num, k in enumerate(STORY, 1):
         if k == 'ram':
             parts.append(f'''  <section class="chapter" id="buka">
-    <div class="beat" data-step="open">
-      <div class="panel">
-        <h2 data-i18n="open.title">{t('open.title')}</h2>
-        <p data-i18n="open.text">{t('open.text')}</p>
-      </div>
-    </div>
-  </section>
+{beat('open', f'        <h2>{t("open.title")}</h2>' + chr(10) + f'        <p>{t("open.text")}</p>')}  </section>
 ''')
-        if k == 'keyboard':
-            parts.append(chapter_service(num, s, keyboard_tester()))
-        elif k == 'thermal':
-            parts.append(f'''  <section class="chapter chapter--double" id="thermal">
-    <div class="beat" data-step="thermal">
-      <div class="panel">
-        <p class="panel__num">{num:02d}</p>
-        <h2 data-i18n="svc.thermal.name">{t('svc.thermal.name')}</h2>
-        <p data-i18n="svc.thermal.line">{t('svc.thermal.line')}</p>
-        <p class="panel__note" data-i18n="thermal.note">{t('thermal.note')}</p>
-      </div>
-    </div>
-    <div class="beat" data-step="paste">
-      <div class="panel">
-        <p data-i18n="thermal.after">{t('thermal.after')}</p>
-        <p><a class="more" href="{s['slug']}.html" data-i18n="details">{t('details')}</a></p>
-      </div>
-    </div>
-  </section>
-''')
-        else:
-            parts.append(chapter_service(num, s))
-
+        parts.append(chapter(num, k))
     parts.append(f'''  <section class="chapter chapter--visit" id="kunjungi">
     <div class="beat" data-step="visit">
       <div class="panel panel--wide">
-        <h2 data-i18n="visit.title">{t('visit.title')}</h2>
+        <h2>{t('visit.title')}</h2>
         <p class="status" data-status></p>
         <div class="visit">
           <div>
-            <h3 data-i18n="visit.address">{t('visit.address')}</h3>
+            <h3>{t('visit.address')}</h3>
             {address_block()}
-            <p class="actions">{call_button()} <a class="btn btn--quiet" href="{CONTACT['mapsLink']}" rel="noopener" data-i18n="visit.maps">{t('visit.maps')}</a></p>
+            <p class="actions">{call_button()} <a class="btn btn--quiet" href="{CONTACT['mapsLink']}" rel="noopener">{t('visit.maps')}</a></p>
           </div>
           <div>
-            <h3 data-i18n="visit.hours">{t('visit.hours')}</h3>
+            <h3>{t('visit.hours')}</h3>
     {hours_table()}
           </div>
         </div>
-        <iframe class="map" src="{CONTACT['mapsEmbed']}" title="{t('visit.mapTitle')}" data-i18n-attr="title:visit.mapTitle" loading="lazy" referrerpolicy="no-referrer-when-downgrade" width="600" height="360"></iframe>
+        <iframe class="map" src="{CONTACT['mapsEmbed']}" title="{t('visit.mapTitle')}" loading="lazy" referrerpolicy="no-referrer-when-downgrade" width="600" height="360"></iframe>
       </div>
     </div>
   </section>
-</main>
+{faq_section()}</main>
 ''')
-    parts.append(footer(''))
+    parts.append(footer())
     return ''.join(parts)
 
 
 def build_service(s):
     k = s['key']
-    items = '\n'.join(f'        <li data-i18n="svc.{k}.list.{i}">{t(f"svc.{k}.list.{i}")}</li>' for i in range(len(s['list']['id'])))
+    name = s['slug'] + '.html'
+    items = '\n'.join(f'        <li>{escape(x)}</li>' for x in s['list'][L])
     photo = ''
     if k == 'thermal':
         photo = f'''
       <figure class="photo">
-        <img src="assets/photos/thermal-paste.jpg" alt="{t('photo.paste')}" data-i18n-attr="alt:photo.paste" loading="lazy">
-        <figcaption data-i18n="photo.paste">{t('photo.paste')}</figcaption>
+        <img src="{A}assets/photos/thermal-paste.jpg" alt="{t('photo.paste')}" width="1600" height="1201" loading="lazy">
+        <figcaption>{t('photo.paste')}</figcaption>
       </figure>'''
-    others = '\n'.join(
-        f'      <li><a href="{o["slug"]}.html" data-i18n="svc.{o["key"]}.name">{t("svc." + o["key"] + ".name")}</a></li>'
-        for o in SERVICES if o['key'] != k)
+    others = '\n'.join(f'        <li><a href="{link(L, o["slug"] + ".html")}">{escape(o["name"][L])}</a></li>'
+                       for o in SERVICES if o['key'] != k)
     anchor = 'board' if k == 'mainboard' else k
-    desc = f"{s['line']['id']} Logic Computer, Jl. Hayam Wuruk 29, Yogyakarta. Telepon 0851-0364-1188."
+    title = f"{s['name'][L]}, Logic Computer Yogyakarta"
+    desc = s['line'][L] + ' ' + raw('desc.service')
     tester = keyboard_tester() if k == 'keyboard' else ''
+    structured = ''.join(ld(x) for x in service_ld(s))
     return ''.join([
-        head(f'title.{k}', desc), f'<body class="page-service" data-service="{k}">\n', header('./'),
+        head(name, title, desc, structured), f'<body class="page-service" data-service="{k}">\n', header(name),
         f'''<main id="main" class="svc">
   <article class="svc__text">
-    <p><a class="back" href="./#{k}" data-i18n="svc.back">{t('svc.back')}</a></p>
-    <h1 data-i18n="svc.{k}.name">{t(f'svc.{k}.name')}</h1>
-    <p class="panel__lead" data-i18n="svc.{k}.line">{t(f'svc.{k}.line')}</p>
-    <p data-i18n="svc.{k}.intro">{t(f'svc.{k}.intro')}</p>
-    <p data-i18n="svc.{k}.body">{t(f'svc.{k}.body')}</p>
-    <h2 data-i18n="svc.{k}.listTitle">{t(f'svc.{k}.listTitle')}</h2>
+    <nav aria-label="breadcrumb"><p><a class="back" href="{home('#' + k)}">{t('svc.back')}</a></p></nav>
+    <h1>{svc(k, 'name')}</h1>
+    <p class="panel__lead">{svc(k, 'line')}</p>
+    <p>{svc(k, 'intro')}</p>
+    <p>{svc(k, 'body')}</p>
+    <h2>{svc(k, 'listTitle')}</h2>
     <ul>
 {items}
     </ul>{photo}{tester}
     <div class="svc__visit">
-      <p data-i18n="svc.bring">{t('svc.bring')}</p>
+      <p>{t('svc.bring')}</p>
       <p class="status" data-status></p>
-      <p class="actions">{call_button()} <a class="btn btn--quiet" href="./#kunjungi" data-i18n="hero.hours">{t('hero.hours')}</a></p>
+      <p class="actions">{call_button()} <a class="btn btn--quiet" href="{home('#kunjungi')}">{t('hero.hours')}</a></p>
     </div>
-    <nav class="others" aria-label="{t('svc.other')}" data-i18n-attr="aria-label:svc.other">
-      <h2 data-i18n="svc.other">{t('svc.other')}</h2>
+    <nav class="others" aria-label="{t('svc.other')}">
+      <h2>{t('svc.other')}</h2>
       <ul>
 {others}
       </ul>
@@ -343,17 +439,40 @@ def build_service(s):
   </article>
   {stage('single', anchor)}</main>
 ''',
-        footer('./'),
+        footer(),
     ])
 
 
+def sitemap(names):
+    today = date.today().isoformat()
+    urls = []
+    for name in names:
+        alts = ''.join(f'\n    <xhtml:link rel="alternate" hreflang="{HTML_LANG[x]}" href="{absolute(x, name)}"/>' for x in LANGS)
+        for x in LANGS:
+            urls.append(f'''  <url>
+    <loc>{absolute(x, name)}</loc>
+    <lastmod>{today}</lastmod>{alts}
+  </url>''')
+    return ('<?xml version="1.0" encoding="UTF-8"?>\n'
+            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n'
+            + '\n'.join(urls) + '\n</urlset>\n')
+
+
 def main():
-    out = {'index.html': build_home()}
-    for s in SERVICES:
-        out[s['slug'] + '.html'] = build_service(s)
-    for name, html in out.items():
-        (ROOT / name).write_text(html, encoding='utf8', newline='\n')
-        print(f'{name}: {len(html)} bytes')
+    global L, A
+    names = ['index.html'] + [s['slug'] + '.html' for s in SERVICES]
+    for lang in LANGS:
+        L, A = lang, ('' if lang == 'id' else '../')
+        folder = ROOT / DIRS[lang]
+        folder.mkdir(exist_ok=True)
+        pages = {'index.html': build_home()}
+        for s in SERVICES:
+            pages[s['slug'] + '.html'] = build_service(s)
+        for name, html in pages.items():
+            (folder / name).write_text(html, encoding='utf8', newline='\n')
+        print(f'{lang}: {len(pages)} pages')
+    (ROOT / 'sitemap.xml').write_text(sitemap(names), encoding='utf8', newline='\n')
+    print('sitemap.xml:', len(names) * len(LANGS), 'urls')
 
 
 if __name__ == '__main__':
