@@ -293,10 +293,11 @@ function buildScene(ctx) {
   const desk = add(scene, new THREE.PlaneGeometry(60, 60), std({ color: 0x15110e, roughness: 0.9 }), 0.03, { rot: [-Math.PI / 2, 0, 0], cast: false });
   desk.position.y = -0.004;
   const matCanvas = document.createElement('canvas');
-  matCanvas.width = 2048; matCanvas.height = Math.round(2048 * MAT.d / MAT.w);
+  const matW = ctx.low ? 1024 : 2048;
+  matCanvas.width = matW; matCanvas.height = Math.round(matW * MAT.d / MAT.w);
   const matTex = new THREE.CanvasTexture(matCanvas);
   matTex.colorSpace = THREE.SRGBColorSpace;
-  matTex.anisotropy = 8;
+  matTex.anisotropy = ctx.low ? 1 : 8;
   ctx.drawMat = () => { drawMat(matCanvas.getContext('2d'), matCanvas.width, matCanvas.height); matTex.needsUpdate = true; };
   ctx.drawMat();
   add(scene, new THREE.PlaneGeometry(MAT.w, MAT.d), std({ map: matTex, roughness: 0.95 }), 0.07,
@@ -364,7 +365,7 @@ function buildScene(ctx) {
   laptop.add(lid);
   add(lid, new RoundedBoxGeometry(3.2, 0.07, 2.1, 3, 0.03), shell(), 0.16, { pos: [0, 0.035, 1.05] });
   const screenCanvas = document.createElement('canvas');
-  screenCanvas.width = 1024; screenCanvas.height = 640;
+  screenCanvas.width = ctx.low ? 512 : 1024; screenCanvas.height = ctx.low ? 320 : 640;
   const screenTex = new THREE.CanvasTexture(screenCanvas);
   screenTex.colorSpace = THREE.SRGBColorSpace;
   add(lid, new THREE.PlaneGeometry(2.86, 1.79), withLens(new THREE.MeshBasicMaterial({ map: screenTex, toneMapped: false })), 0.3,
@@ -553,7 +554,9 @@ function buildScene(ctx) {
 function drawScreen(ctx, mode, crack, site, kb, crackShape) {
   const { canvas } = ctx.screen;
   const g = canvas.getContext('2d');
-  const W = canvas.width, H = canvas.height;
+  const k = canvas.width / 1024;
+  g.setTransform(k, 0, 0, k, 0, 0);
+  const W = 1024, H = 640;
   g.fillStyle = '#0b1226';
   g.fillRect(0, 0, W, H);
   g.textBaseline = 'alphabetic';
@@ -645,9 +648,9 @@ export function mount(stage, site) {
   const touch = window.matchMedia('(hover: none), (pointer: coarse)').matches;
   const dpr = window.devicePixelRatio || 1;
 
-  // phones already have dense screens, so they skip the extra smoothing pass
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: !(touch && dpr >= 2), powerPreference: 'high-performance' });
-  let pixelRatio = Math.min(dpr, touch ? 1.35 : small ? 1.5 : 1.75);
+  // phones draw 1 pixel per CSS pixel; edge smoothing (MSAA) is cheap on phone graphics chips and hides the jagged edges
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  let pixelRatio = touch ? 1 : Math.min(dpr, small ? 1.5 : 1.75);
   renderer.setPixelRatio(pixelRatio);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.05;
@@ -680,6 +683,7 @@ export function mount(stage, site) {
     hot: { uGain: { value: 1 }, uHot: { value: new THREE.Vector3() }, uHotAmt: { value: 0 } },
     invalidate: () => { dirty = true; }
   };
+  ctx.low = touch;
   buildScene(ctx);
   const P = ctx.parts;
 
@@ -866,7 +870,7 @@ export function mount(stage, site) {
   let keysDirty = true;
   function refreshScreen(s) {
     const m = tester.active ? 'keys' : s.screen;
-    const crackQ = Math.round(s.crack * 50) / 50;
+    const crackQ = touch ? Math.round(s.crack * 10) / 10 : Math.round(s.crack * 50) / 50;
     const key = m + '|' + crackQ + '|' + site.lang() + '|' + tester.count + '|' + tester.last;
     if (key === screenKey) return;
     screenKey = key;
@@ -916,7 +920,7 @@ export function mount(stage, site) {
     P.oldSwitch.position.set(lerp(-0.085, -0.55, m1), lerp(0.047, 0, m1) + 0.25 * Math.sin(Math.PI * m1), lerp(-0.3, -0.25, m1));
     P.newSwitch.position.set(lerp(-0.55, -0.085, m2), lerp(0, 0.047, m2) + 0.25 * Math.sin(Math.PI * m2), lerp(0.25, -0.3, m2));
     if (animate) P.blades.rotation.y += dt * (2 + 10 * s.heat) * (s.flip > 0.98 || s.lens > 0.5 ? 1 : 0);
-    ctx.updateTraces(s.flow, time, animate);
+    if (s.flow !== lastFlow || (animate && s.flow > 0.98)) { ctx.updateTraces(s.flow, time, animate); lastFlow = s.flow; }
     if (keysDirty || P.keyState.missing !== s.missing) {
       ctx.updateKeys(s.missing);
       P.keyState.missing = s.missing;
@@ -1012,6 +1016,7 @@ export function mount(stage, site) {
 
   /* ---- loop ---- */
   let dirty = true;
+  let lastFlow = -1;
   let lastDraw = 0;
   let running = false;
   let visible = true;
@@ -1020,6 +1025,7 @@ export function mount(stage, site) {
     if (!running) return;
     requestAnimationFrame(frame);
     if (site.isLite && site.isLite()) return; // light version: the 3D view is hidden
+    if (dbg) showSpeed(now);
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
     const time = now / 1000;
@@ -1052,20 +1058,44 @@ export function mount(stage, site) {
     }
     // the tester only listens while the keyboard is on screen
     if (tester.active && mode === 'story' && Math.round(fShown) !== kbIndex) tester.stop();
-    const animating = !reduce.matches && (lensShown || (state.flip > 0.98 && (state.flow > 0.98 || state.heat > 0.5)));
+    const animating = !reduce.matches && !touch && (lensShown || (state.flip > 0.98 && (state.flow > 0.98 || state.heat > 0.5)));
     const wanted = dirty || animating || before !== fShown;
     if (wanted && touch && now - lastDraw < 31) {
       dirty = true; // draw on a later frame
     } else if (wanted) {
       const drawDt = Math.min(0.1, (now - lastDraw) / 1000);
       lastDraw = now;
+      const t0 = performance.now();
       apply(state, time, drawDt);
       draw(state);
+      if (dbg) { dbg.cost += performance.now() - t0; dbg.draws++; }
       dirty = false;
       watchSpeed(dt);
     } else {
       slowFrames = 0; countedFrames = 0;
     }
+  }
+  // Speed readout for testing on a phone: open the page with ?fps in the address.
+  let dbg = null;
+  if (new URLSearchParams(location.search).has('fps')) {
+    const el = document.createElement('pre');
+    el.style.cssText = 'position:fixed;left:8px;top:64px;z-index:9;margin:0;padding:6px 8px;font:12px/1.4 monospace;' +
+      'background:rgba(0,0,0,.8);color:#ffd08a;pointer-events:none;white-space:pre';
+    document.body.append(el);
+    const gl = renderer.getContext();
+    const info = gl.getExtension('WEBGL_debug_renderer_info');
+    const gpu = info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : 'unknown';
+    dbg = { el, gpu, frames: 0, draws: 0, cost: 0, t0: performance.now() };
+  }
+  function showSpeed(now) {
+    dbg.frames++;
+    if (now - dbg.t0 < 1000) return;
+    const sec = (now - dbg.t0) / 1000;
+    dbg.el.textContent = `${Math.round(dbg.frames / sec)} frames/s, ${Math.round(dbg.draws / sec)} drawings/s\n` +
+      `${dbg.draws ? (dbg.cost / dbg.draws).toFixed(1) : '-'} ms per drawing (CPU)\n` +
+      `${renderer.info.render.calls} draw calls, ${size.w}x${size.h} at ${pixelRatio}x\n` +
+      `shadows ${lamp.castShadow ? 'on' : 'off'}, ${dbg.gpu}`;
+    dbg.frames = 0; dbg.draws = 0; dbg.cost = 0; dbg.t0 = now;
   }
   // If frames take longer than 1/40 s on average, render fewer pixels, then drop the shadows.
   let slowFrames = 0, countedFrames = 0;
