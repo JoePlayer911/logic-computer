@@ -1,0 +1,999 @@
+/* Logic Computer: the 3D laptop on the repair mat.
+   mount(stage, site) is called by site.js for every [data-stage] element.
+   Story mode (home page): the scroll position drives the repair steps.
+   Single mode (service pages): a Before / After toggle drives one repair. */
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+
+const DEG = Math.PI / 180;
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const lerp = (a, b, t) => a + (b - a) * t;
+const ease = (t) => t * t * (3 - 2 * t);
+const smooth = (a, b, x) => ease(clamp((x - a) / (b - a)));
+
+const ORANGE = new THREE.Color(0xf48c1b);
+const KEY_DARK = new THREE.Color(0x1a1c21);
+const PASTE_OLD = new THREE.Color(0x8b877c);
+const PASTE_NEW = new THREE.Color(0xc6c9ce);
+const FONT = '"Unbounded", "Segoe UI", system-ui, sans-serif';
+
+/* ---------------- keyframes ----------------
+   Laptop size: 3.2 wide, 2.2 deep. World y = 0 is the top of the mat.
+   When the laptop is flipped, a point (x, y, z) of the inside parts sits at world (x, y + GUTS_Y, z). */
+const GUTS_Y = 0.196;
+const BASE = {
+  tx: 0, ty: 0.25, tz: 0, az: -28, el: 30, r: 7.2,
+  lid: 0, flip: 0, screws: 0, cover: 0, crack: 0, thermal: 0, heat: 0.2,
+  cooler: 0, paste: 0, ram: 0, ramAway: 0, ssd: 0, flow: 0, lens: 0, missing: 0, bent: 0,
+  screen: 'pattern', callouts: []
+};
+const NUM_KEYS = Object.keys(BASE).filter((k) => typeof BASE[k] === 'number');
+const OPENED = { flip: 1, screws: 1, cover: 1 };
+const KF = {
+  hero: { lens: 1 },
+  lcd: { tx: 0, ty: 1.12, tz: -1.38, az: 0, el: 5, r: 5.4, lid: 1, crack: 1 },
+  keyboard: { tx: 0, ty: 0.2, tz: -0.25, az: 0, el: 60, r: 4.6, lid: 1 },
+  hinge: { tx: 0.8, ty: 0.45, tz: -1.0, az: 64, el: 14, r: 4.8, lid: 0.45, callouts: ['hinge'] },
+  open: { ...OPENED, tx: 0, ty: 0.2, tz: 0.1, az: -20, el: 55, r: 7.0, callouts: ['screws', 'battery'] },
+  ram: { ...OPENED, tx: 0.55, ty: GUTS_Y + 0.05, tz: 0.45, az: -14, el: 52, r: 3.8, ram: 1, callouts: ['ram'] },
+  ssd: { ...OPENED, tx: 0.7, ty: GUTS_Y + 0.05, tz: 0.05, az: 22, el: 50, r: 3.6, ssd: 1, callouts: ['ssd'] },
+  thermal: { ...OPENED, tx: -0.45, ty: GUTS_Y + 0.05, tz: 0.35, az: -6, el: 64, r: 4.4, thermal: 1, heat: 1, callouts: ['cpu', 'fan'] },
+  paste: { ...OPENED, tx: -0.3, ty: GUTS_Y + 0.05, tz: 0.35, az: 8, el: 56, r: 3.3, cooler: 1, paste: 1, callouts: ['paste'] },
+  board: { ...OPENED, tx: 0, ty: GUTS_Y + 0.05, tz: 0.3, az: 0, el: 72, r: 5.4, flow: 1, paste: 1 },
+  visit: { tx: 0, ty: 0.75, tz: -0.5, az: 24, el: 12, r: 7.6, lid: 1, paste: 1, screen: 'visit' }
+};
+const SINGLE = {
+  lcd: [{ ...KF.lcd, crack: 1 }, { ...KF.lcd, crack: 0 }],
+  keyboard: [{ ...KF.keyboard, missing: 1 }, { ...KF.keyboard, missing: 0 }],
+  hinge: [{ ...KF.hinge, lid: 0.62, bent: 1 }, { ...KF.hinge, lid: 0.62, bent: 0 }],
+  ram: [{ ...KF.ram, ram: 0, ramAway: 1 }, { ...KF.ram, ram: 0, ramAway: 0 }],
+  ssd: [{ ...KF.ssd, ssd: 1 }, { ...KF.ssd, ssd: 0 }],
+  thermal: [{ ...KF.thermal }, { ...KF.paste }],
+  board: [{ ...KF.board, flow: 0 }, { ...KF.board, flow: 1 }]
+};
+/* Some changes run in order inside one transition (close the lid, flip, unscrew, lift the cover).
+   Each window is the part of the transition [0..1] in which that value changes. */
+const SEQUENCES = [
+  {
+    when: (A, B) => A.flip !== B.flip || A.cover !== B.cover,
+    back: (A, B) => B.cover < A.cover || B.flip < A.flip,
+    win: { lid: [0, 0.32], flip: [0.26, 0.62], screws: [0.56, 0.82], cover: [0.78, 1] }
+  },
+  {
+    when: (A, B) => A.paste !== B.paste && A.cover === B.cover,
+    back: (A, B) => B.paste < A.paste,
+    win: { thermal: [0, 0.35], cooler: [0.1, 0.55], paste: [0.55, 1] }
+  }
+];
+
+function full(kf) { return { ...BASE, ...kf }; }
+
+function evaluate(seq, f, out) {
+  const n = seq.length;
+  const i = Math.min(n - 1, Math.max(0, Math.floor(f)));
+  const t = clamp(f - i);
+  const A = seq[i];
+  const B = seq[Math.min(n - 1, i + 1)];
+  const rule = SEQUENCES.find((s) => s.when(A, B));
+  const back = rule ? rule.back(A, B) : false;
+  for (const p of NUM_KEYS) {
+    let tt = t;
+    const w = rule && rule.win[p];
+    if (w) {
+      const a = back ? 1 - w[1] : w[0];
+      const b = back ? 1 - w[0] : w[1];
+      tt = smooth(a, b, t);
+    }
+    out[p] = A[p] + (B[p] - A[p]) * tt;
+  }
+  out.screen = t < 0.5 ? A.screen : B.screen;
+  out.A = A; out.B = B; out.t = t;
+  return out;
+}
+
+function calloutWeight(state, name) {
+  return (state.A.callouts.includes(name) ? 1 - state.t : 0) + (state.B.callouts.includes(name) ? state.t : 0);
+}
+
+/* ---------------- shaders ---------------- */
+const lensUniform = { value: new THREE.Vector3(0, 0, 0) };
+function withLens(mat) {
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uLens = lensUniform;
+    shader.fragmentShader = 'uniform vec3 uLens;\n' + shader.fragmentShader.replace(
+      'void main() {',
+      'void main() {\n  if (uLens.z > 0.0 && distance(gl_FragCoord.xy, uLens.xy) < uLens.z) discard;'
+    );
+  };
+  mat.customProgramCacheKey = () => 'lens';
+  return mat;
+}
+
+const THERMAL_VERT = /* glsl */`
+varying vec3 vN;
+varying vec3 vW;
+void main() {
+  vec4 p = vec4(position, 1.0);
+  vec3 n = normal;
+  #ifdef USE_INSTANCING
+    p = instanceMatrix * p;
+    n = mat3(instanceMatrix) * n;
+  #endif
+  vec4 w = modelMatrix * p;
+  vW = w.xyz;
+  vN = normalize(mat3(modelMatrix) * n);
+  gl_Position = projectionMatrix * viewMatrix * w;
+}`;
+const THERMAL_FRAG = /* glsl */`
+uniform float uHeat;
+uniform float uGain;
+uniform vec3 uHot;
+uniform float uHotAmt;
+varying vec3 vN;
+varying vec3 vW;
+vec3 ironbow(float t) {
+  t = clamp(t, 0.0, 1.0);
+  vec3 c0 = vec3(0.02, 0.01, 0.10), c1 = vec3(0.30, 0.03, 0.50), c2 = vec3(0.76, 0.12, 0.36);
+  vec3 c3 = vec3(0.96, 0.45, 0.10), c4 = vec3(1.00, 0.82, 0.26), c5 = vec3(1.00, 0.98, 0.88);
+  if (t < 0.2) return mix(c0, c1, t / 0.2);
+  if (t < 0.4) return mix(c1, c2, (t - 0.2) / 0.2);
+  if (t < 0.6) return mix(c2, c3, (t - 0.4) / 0.2);
+  if (t < 0.8) return mix(c3, c4, (t - 0.6) / 0.2);
+  return mix(c4, c5, (t - 0.8) / 0.2);
+}
+void main() {
+  float d = distance(vW, uHot);
+  float h = uHeat * uGain + uHotAmt * exp(-d * d * 3.0);
+  float rim = 1.0 - abs(dot(normalize(vN), normalize(cameraPosition - vW)));
+  h += rim * 0.05;
+  h += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * 0.02;
+  gl_FragColor = vec4(ironbow(h), 1.0);
+}`;
+
+/* ---------------- canvas textures ---------------- */
+function mulberry32(seed) {
+  return function () {
+    seed |= 0; seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function makeCrack() {
+  const rand = mulberry32(29);
+  const cx = 0.66, cy = 0.4;
+  const lines = [];
+  for (let i = 0; i < 15; i++) {
+    let a = (i / 15) * Math.PI * 2 + rand() * 0.3;
+    let x = cx, y = cy;
+    const pts = [[x, y]];
+    const len = 0.15 + rand() * 0.55;
+    for (let s = 0; s < 9; s++) {
+      a += (rand() - 0.5) * 0.5;
+      x += Math.cos(a) * len / 9;
+      y += Math.sin(a) * len / 9 * 1.6;
+      pts.push([x, y]);
+    }
+    lines.push(pts);
+  }
+  const rings = [];
+  for (let i = 0; i < 9; i++) {
+    const r = 0.03 + rand() * 0.07;
+    const a0 = rand() * Math.PI * 2;
+    rings.push([r, a0, a0 + 0.6 + rand() * 1.2]);
+  }
+  return { cx, cy, lines, rings };
+}
+
+/* Mat: the printed repair mat. Canvas x/y maps to world x/z. */
+const MAT = { w: 7.2, d: 6, z: -0.9 };
+const SCREW_SPOTS = Array.from({ length: 8 }, (_, i) => [-1.05 + i * 0.3, 1.62]);
+
+function drawMat(ctx, W, H) {
+  const s = W / MAT.w;
+  const X = (x) => (x + MAT.w / 2) * s;
+  const Y = (z) => (z - (MAT.z - MAT.d / 2)) * s;
+  ctx.fillStyle = '#213f96';
+  ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = 'rgba(255,255,255,0.07)';
+  ctx.lineWidth = 2;
+  for (let x = 0; x <= W; x += s * 0.25) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+  for (let y = 0; y <= H; y += s * 0.25) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+  // rulers along the left and the near edge
+  ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+  for (let i = 0; i * s * 0.05 < H; i++) {
+    const len = i % 10 === 0 ? 34 : i % 5 === 0 ? 22 : 12;
+    ctx.beginPath(); ctx.moveTo(0, i * s * 0.05); ctx.lineTo(len, i * s * 0.05); ctx.stroke();
+  }
+  for (let i = 0; i * s * 0.05 < W; i++) {
+    const len = i % 10 === 0 ? 34 : i % 5 === 0 ? 22 : 12;
+    ctx.beginPath(); ctx.moveTo(i * s * 0.05, H); ctx.lineTo(i * s * 0.05, H - len); ctx.stroke();
+  }
+  // brand along the far edge
+  ctx.fillStyle = 'rgba(255,255,255,0.86)';
+  ctx.font = `600 ${Math.round(s * 0.34)}px ${FONT}`;
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillText('LOGIC COMPUTER', X(-3.3), Y(-3.35));
+  ctx.fillStyle = 'rgba(255,255,255,0.55)';
+  ctx.font = `500 ${Math.round(s * 0.12)}px ${FONT}`;
+  ctx.fillText('Jl. Hayam Wuruk 29, Yogyakarta  /  0851-0364-1188', X(-3.3), Y(-3.12));
+  ctx.fillStyle = '#f48c1b';
+  ctx.fillRect(X(-3.3), Y(-3.0), s * 0.9, s * 0.03);
+  // numbered screw spots near the front edge
+  ctx.font = `600 ${Math.round(s * 0.06)}px ${FONT}`;
+  ctx.textAlign = 'center';
+  SCREW_SPOTS.forEach(([x, z], i) => {
+    ctx.strokeStyle = 'rgba(255,255,255,0.6)';
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(X(x), Y(z), s * 0.1, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,0.6)';
+    ctx.fillText(String(i + 1), X(x), Y(z) + s * 0.2);
+  });
+  ctx.textAlign = 'left';
+  // corner marks
+  ctx.strokeStyle = '#f48c1b';
+  ctx.lineWidth = 6;
+  [[0.06, 0.06, 1, 1], [W - 0.06 * s, 0.06, -1, 1]].forEach(([x, y, dx, dy]) => {
+    ctx.beginPath(); ctx.moveTo(x, y + dy * s * 0.3); ctx.lineTo(x, y); ctx.lineTo(x + dx * s * 0.3, y); ctx.stroke();
+  });
+}
+
+/* ---------------- keyboard layout ---------------- */
+function keyRows() {
+  const row = (codes, labels) => codes.map((c, i) => [c, 1, labels[i]]);
+  const letters = (s) => s.split('').map((ch) => ['Key' + ch, 1, ch]);
+  return [
+    [['Backquote', 1, '`'], ...'1234567890'.split('').map((d) => ['Digit' + d, 1, d]), ['Minus', 1, '-'], ['Equal', 1, '='], ['Backspace', 2, 'Backspace']],
+    [['Tab', 1.5, 'Tab'], ...letters('QWERTYUIOP'), ...row(['BracketLeft', 'BracketRight'], ['[', ']']), ['Backslash', 1.5, '\\']],
+    [['CapsLock', 1.75, 'Caps Lock'], ...letters('ASDFGHJKL'), ...row(['Semicolon', 'Quote'], [';', "'"]), ['Enter', 2.25, 'Enter']],
+    [['ShiftLeft', 2.25, 'Shift'], ...letters('ZXCVBNM'), ...row(['Comma', 'Period', 'Slash'], [',', '.', '/']), ['ShiftRight', 2.75, 'Shift']],
+    [['ControlLeft', 1.5, 'Ctrl'], ['MetaLeft', 1.25, 'Win'], ['AltLeft', 1.25, 'Alt'], ['Space', 6, 'Space'], ['AltRight', 1.25, 'Alt'],
+      ['ArrowLeft', 1.25, '\u2190'], ['ArrowDown', 1.25, '\u2193'], ['ArrowRight', 1.25, '\u2192']]
+  ];
+}
+const MISSING_KEYS = ['KeyE', 'KeyH', 'KeyJ', 'Digit7', 'Comma', 'KeyQ'];
+
+/* ---------------- the model ---------------- */
+function buildScene(ctx) {
+  const { scene, thermalList, anchors } = ctx;
+  const U = 0.17;
+
+  const std = (o) => new THREE.MeshStandardMaterial(o);
+  function add(parent, geo, mat, heat, o = {}) {
+    const mesh = o.instanced ? new THREE.InstancedMesh(geo, mat, o.instanced) : new THREE.Mesh(geo, mat);
+    mesh.castShadow = o.cast !== false;
+    mesh.receiveShadow = true;
+    if (o.pos) mesh.position.set(...o.pos);
+    if (o.rot) mesh.rotation.set(...o.rot);
+    parent.add(mesh);
+    const thermal = new THREE.ShaderMaterial({
+      uniforms: { uHeat: { value: heat }, uGain: ctx.hot.uGain, uHot: ctx.hot.uHot, uHotAmt: ctx.hot.uHotAmt },
+      vertexShader: THERMAL_VERT,
+      fragmentShader: THERMAL_FRAG
+    });
+    thermalList.push({ mesh, normal: mat, thermal });
+    return mesh;
+  }
+
+  // desk and mat
+  const desk = add(scene, new THREE.PlaneGeometry(60, 60), std({ color: 0x15110e, roughness: 0.9 }), 0.03, { rot: [-Math.PI / 2, 0, 0], cast: false });
+  desk.position.y = -0.004;
+  const matCanvas = document.createElement('canvas');
+  matCanvas.width = 2048; matCanvas.height = Math.round(2048 * MAT.d / MAT.w);
+  const matTex = new THREE.CanvasTexture(matCanvas);
+  matTex.colorSpace = THREE.SRGBColorSpace;
+  matTex.anisotropy = 8;
+  ctx.drawMat = () => { drawMat(matCanvas.getContext('2d'), matCanvas.width, matCanvas.height); matTex.needsUpdate = true; };
+  ctx.drawMat();
+  add(scene, new THREE.PlaneGeometry(MAT.w, MAT.d), std({ map: matTex, roughness: 0.95 }), 0.07,
+    { rot: [-Math.PI / 2, 0, 0], pos: [0, 0.001, MAT.z], cast: false });
+
+  // pivot (flip) > laptop > parts
+  const pivot = new THREE.Group();
+  pivot.position.y = 0.138;
+  scene.add(pivot);
+  const laptop = new THREE.Group();
+  laptop.position.y = -0.108;
+  pivot.add(laptop);
+
+  const shell = () => withLens(std({ color: 0x2b2e35, metalness: 0.65, roughness: 0.36 }));
+  const deck = add(laptop, new RoundedBoxGeometry(3.2, 0.12, 2.2, 3, 0.035), shell(), 0.18, { pos: [0, 0.11, 0] });
+  const cover = add(laptop, new RoundedBoxGeometry(3.2, 0.08, 2.2, 3, 0.03), shell(), 0.2, { pos: [0, 0.01, 0] });
+  const footMat = std({ color: 0x0c0c0e, roughness: 0.95 });
+  [[-1.35, -0.85], [1.35, -0.85], [-1.35, 0.85], [1.35, 0.85]].forEach(([x, z]) => {
+    add(cover, new THREE.BoxGeometry(0.5, 0.012, 0.08), footMat, 0.15, { pos: [x * 0.92, -0.045, z] });
+  });
+  const ventMat = std({ color: 0x0a0b0d, roughness: 0.8 });
+  for (let i = 0; i < 9; i++) {
+    add(cover, new THREE.BoxGeometry(0.05, 0.004, 0.5), ventMat, 0.3, { pos: [-1.25 + i * 0.07, -0.041, -0.45], cast: false });
+  }
+
+  // keyboard
+  const rows = keyRows();
+  const keys = [];
+  rows.forEach((r, ri) => {
+    let x = -7.5 * U;
+    r.forEach(([code, w, label]) => {
+      keys.push({ code, label, x: x + (w * U) / 2, z: -0.78 + ri * U, w: w * U - 0.022 });
+      x += w * U;
+    });
+  });
+  const keyMat = withLens(std({ color: 0xffffff, roughness: 0.55 }));
+  const keyMesh = add(laptop, new THREE.BoxGeometry(1, 1, 1), keyMat, 0.15, { instanced: keys.length });
+  keys.forEach((k, i) => keyMesh.setColorAt(i, KEY_DARK));
+  const missingIdx = new Set(MISSING_KEYS.map((c) => keys.findIndex((k) => k.code === c)));
+  const keyState = { pressed: new Float32Array(keys.length), tested: new Set(), missing: -1 };
+  const m4 = new THREE.Matrix4(), q0 = new THREE.Quaternion(), v3 = new THREE.Vector3(), s3 = new THREE.Vector3();
+  ctx.updateKeys = (missing) => {
+    keys.forEach((k, i) => {
+      const gone = missingIdx.has(i) ? 1 - missing : 1;
+      v3.set(k.x, 0.167 - 0.007 * keyState.pressed[i], k.z);
+      s3.set(Math.max(0.0001, k.w * gone), 0.016, Math.max(0.0001, (U - 0.022) * gone));
+      keyMesh.setMatrixAt(i, m4.compose(v3, q0, s3));
+      keyMesh.setColorAt(i, keyState.tested.has(i) ? ORANGE : KEY_DARK);
+    });
+    keyMesh.instanceMatrix.needsUpdate = true;
+    keyMesh.instanceColor.needsUpdate = true;
+  };
+  ctx.updateKeys(0);
+  add(laptop, new THREE.BoxGeometry(1.05, 0.004, 0.62), withLens(std({ color: 0x24272d, metalness: 0.4, roughness: 0.3 })), 0.16, { pos: [0, 0.171, 0.5] });
+
+  // hinges
+  const hingeMat = std({ color: 0x1b1d22, metalness: 0.8, roughness: 0.4 });
+  const hinges = [-1.05, 1.05].map((x) =>
+    add(laptop, new THREE.CylinderGeometry(0.055, 0.055, 0.42, 20), hingeMat, 0.2, { pos: [x, 0.176, -1.05], rot: [0, 0, Math.PI / 2] }));
+  anchors.hinge = hinges[1];
+
+  // lid
+  const lid = new THREE.Group();
+  lid.position.set(0, 0.176, -1.05);
+  laptop.add(lid);
+  add(lid, new RoundedBoxGeometry(3.2, 0.07, 2.1, 3, 0.03), shell(), 0.16, { pos: [0, 0.035, 1.05] });
+  const screenCanvas = document.createElement('canvas');
+  screenCanvas.width = 1024; screenCanvas.height = 640;
+  const screenTex = new THREE.CanvasTexture(screenCanvas);
+  screenTex.colorSpace = THREE.SRGBColorSpace;
+  add(lid, new THREE.PlaneGeometry(2.86, 1.79), withLens(new THREE.MeshBasicMaterial({ map: screenTex, toneMapped: false })), 0.3,
+    { pos: [0, -0.002, 1.05], rot: [Math.PI / 2, 0, 0], cast: false });
+  ctx.screen = { canvas: screenCanvas, tex: screenTex };
+  const logoTex = new THREE.TextureLoader().load(new URL('../assets/logic-mark.svg', import.meta.url).href, () => ctx.invalidate());
+  logoTex.colorSpace = THREE.SRGBColorSpace;
+  add(lid, new THREE.PlaneGeometry(0.52, 0.54), withLens(std({ map: logoTex, transparent: true, roughness: 0.4, metalness: 0.2 })), 0.16,
+    { pos: [0, 0.0712, 1.05], rot: [-Math.PI / 2, 0, 0], cast: false });
+
+  // screws: children of the laptop, so they can leave the cover
+  const screwMat = std({ color: 0x9aa1aa, metalness: 1, roughness: 0.3 });
+  const slotMat = std({ color: 0x2a2c30, metalness: 0.6, roughness: 0.5 });
+  const screws = [];
+  [-1.45, -0.5, 0.5, 1.45].forEach((x) => [-0.95, 0.95].forEach((z) => {
+    const g = new THREE.Group();
+    add(g, new THREE.CylinderGeometry(0.04, 0.04, 0.018, 18), screwMat, 0.2);
+    add(g, new THREE.BoxGeometry(0.06, 0.004, 0.01), slotMat, 0.2, { pos: [0, -0.008, 0], cast: false });
+    add(g, new THREE.BoxGeometry(0.01, 0.004, 0.06), slotMat, 0.2, { pos: [0, -0.008, 0], cast: false });
+    g.userData.rest = new THREE.Vector3(x, -0.039, z);
+    g.position.copy(g.userData.rest);
+    laptop.add(g);
+    screws.push(g);
+  }));
+  // sort by x so screw i goes to mat spot i
+  screws.sort((a, b) => a.userData.rest.x - b.userData.rest.x || a.userData.rest.z - b.userData.rest.z);
+  screws.forEach((g, i) => {
+    const [wx, wz] = SCREW_SPOTS[i];
+    g.userData.spot = new THREE.Vector3(wx, 0.246 - 0.012, -wz); // laptop space when flipped
+  });
+  anchors.screws = screws[4];
+
+  /* inside parts. "guts" space: y up from the underside of the deck; after the flip it faces the camera */
+  const guts = new THREE.Group();
+  guts.position.y = 0.05;
+  guts.rotation.x = Math.PI;
+  laptop.add(guts);
+  const boardMat = withLens(std({ color: 0x10261f, roughness: 0.7, metalness: 0.1 }));
+  add(guts, new THREE.BoxGeometry(2.8, 0.012, 1.25), boardMat, 0.38, { pos: [0, 0.006, 0.325] });
+  anchors.battery = add(guts, new THREE.BoxGeometry(2.7, 0.05, 0.55), std({ color: 0x23262c, roughness: 0.6 }), 0.3, { pos: [0, 0.025, -0.68] });
+  add(guts, new THREE.BoxGeometry(0.5, 0.002, 0.18), std({ color: 0xd9dde4, roughness: 0.6 }), 0.3, { pos: [-0.7, 0.051, -0.68], cast: false });
+  add(guts, new THREE.BoxGeometry(0.18, 0.02, 0.08), std({ color: 0xe8e2d2, roughness: 0.5 }), 0.3, { pos: [0, 0.022, -0.34] });
+  const portMat = std({ color: 0xa8adb5, metalness: 1, roughness: 0.35 });
+  [0.62, 0.12].forEach((z) => add(guts, new THREE.BoxGeometry(0.12, 0.05, 0.2), portMat, 0.3, { pos: [1.33, 0.037, z] }));
+
+  // processor, paste, cooler
+  add(guts, new THREE.BoxGeometry(0.42, 0.014, 0.42), std({ color: 0x1d3a2c, roughness: 0.6 }), 0.6, { pos: [-0.25, 0.019, 0.35] });
+  anchors.cpu = add(guts, new THREE.BoxGeometry(0.2, 0.01, 0.16), std({ color: 0x9aa0a6, metalness: 0.8, roughness: 0.25 }), 0.9, { pos: [-0.25, 0.031, 0.35] });
+  const pasteMat = std({ color: 0x8b877c, roughness: 1 });
+  anchors.paste = add(guts, new THREE.CylinderGeometry(0.075, 0.075, 0.006, 28), pasteMat, 0.85, { pos: [-0.25, 0.039, 0.35] });
+  const cooler = new THREE.Group();
+  cooler.position.set(-0.25, 0.042, 0.35);
+  guts.add(cooler);
+  const copper = std({ color: 0xb87333, metalness: 1, roughness: 0.32 });
+  add(cooler, new THREE.BoxGeometry(0.36, 0.016, 0.3), copper, 0.7, { pos: [0, 0.008, 0] });
+  const pipe = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0.12, 0.022, 0.04), new THREE.Vector3(-0.2, 0.03, 0.08),
+    new THREE.Vector3(-0.5, 0.03, 0.12), new THREE.Vector3(-0.74, 0.03, 0.1)
+  ]);
+  add(cooler, new THREE.TubeGeometry(pipe, 40, 0.022, 10), copper, 0.6);
+  add(cooler, new THREE.BoxGeometry(0.1, 0.05, 0.5), std({ color: 0x8d5a2b, metalness: 0.9, roughness: 0.45 }), 0.55, { pos: [-0.8, 0.03, 0.1] });
+
+  // fan
+  const fan = new THREE.Group();
+  fan.position.set(-1.0, 0, 0.45);
+  guts.add(fan);
+  anchors.fan = fan;
+  const fanDark = std({ color: 0x15171b, roughness: 0.6 });
+  add(fan, new THREE.CylinderGeometry(0.31, 0.31, 0.05, 40, 1, true), fanDark, 0.42, { pos: [0, 0.03, 0] });
+  add(fan, new THREE.CylinderGeometry(0.31, 0.31, 0.006, 40), fanDark, 0.42, { pos: [0, 0.006, 0] });
+  const blades = new THREE.Group();
+  blades.position.y = 0.03;
+  fan.add(blades);
+  add(blades, new THREE.CylinderGeometry(0.09, 0.09, 0.04, 24), fanDark, 0.45);
+  const bladeMat = std({ color: 0x23262c, roughness: 0.5 });
+  for (let i = 0; i < 11; i++) {
+    const b = add(blades, new THREE.BoxGeometry(0.2, 0.03, 0.035), bladeMat, 0.4, { pos: [Math.cos(i / 11 * Math.PI * 2) * 0.18, 0, Math.sin(i / 11 * Math.PI * 2) * 0.18] });
+    b.rotation.y = -i / 11 * Math.PI * 2 + 0.5;
+  }
+
+  // RAM: pivot at its back edge, so it pops up like a real latch
+  add(guts, new THREE.BoxGeometry(1.05, 0.02, 0.06), std({ color: 0x0f1012, roughness: 0.6 }), 0.4, { pos: [0.75, 0.022, 0.33] });
+  const ram = new THREE.Group();
+  ram.position.set(0.75, 0.036, 0.33);
+  guts.add(ram);
+  const ramPcb = add(ram, new THREE.BoxGeometry(1.0, 0.012, 0.42), std({ color: 0x1f6b45, roughness: 0.55 }), 0.48, { pos: [0, 0, 0.23] });
+  anchors.ram = ramPcb;
+  add(ram, new THREE.BoxGeometry(0.96, 0.013, 0.03), std({ color: 0xd4a640, metalness: 1, roughness: 0.3 }), 0.48, { pos: [0, 0, 0.03] });
+  const chipMat = std({ color: 0x111215, roughness: 0.45 });
+  for (let i = 0; i < 4; i++) add(ram, new THREE.BoxGeometry(0.18, 0.01, 0.12), chipMat, 0.5, { pos: [-0.33 + i * 0.22, 0.011, 0.27] });
+
+  // SSD (M.2)
+  add(guts, new THREE.BoxGeometry(0.06, 0.025, 0.24), std({ color: 0x0f1012, roughness: 0.6 }), 0.45, { pos: [0.17, 0.024, 0] });
+  const ssd = new THREE.Group();
+  ssd.position.set(0.6, 0.02, 0);
+  guts.add(ssd);
+  anchors.ssd = ssd;
+  add(ssd, new THREE.BoxGeometry(0.8, 0.01, 0.22), std({ color: 0x0d1424, roughness: 0.5 }), 0.5);
+  add(ssd, new THREE.BoxGeometry(0.5, 0.003, 0.18), std({ color: 0xf48c1b, roughness: 0.7 }), 0.5, { pos: [0.08, 0.009, 0], cast: false });
+  add(ssd, new THREE.BoxGeometry(0.04, 0.011, 0.2), std({ color: 0xd4a640, metalness: 1, roughness: 0.3 }), 0.5, { pos: [-0.38, 0, 0] });
+
+  // small parts on the board
+  const rand = mulberry32(7);
+  const busy = [[-0.5, 0.0, 0.12, 0.58], [-1.33, -0.67, 0.12, 0.78], [0.2, 1.3, 0.28, 0.8], [0.12, 1.06, -0.15, 0.15], [1.2, 1.4, 0, 0.75]];
+  const bits = [];
+  while (bits.length < 46) {
+    const x = -1.3 + rand() * 2.6, z = -0.24 + rand() * 1.15;
+    if (busy.some(([a, b, c, d]) => x > a && x < b && z > c && z < d)) continue;
+    bits.push([x, z, 0.03 + rand() * 0.08, 0.03 + rand() * 0.06]);
+  }
+  const bitMesh = add(guts, new THREE.BoxGeometry(1, 1, 1), std({ color: 0x17191c, roughness: 0.5 }), 0.42, { instanced: bits.length });
+  bits.forEach(([x, z, w, d], i) => bitMesh.setMatrixAt(i, m4.compose(v3.set(x, 0.018, z), q0, s3.set(w, 0.012, d))));
+
+  // copper traces that light up for the mainboard step
+  const paths = [
+    [[-0.04, 0.42], [0.12, 0.42], [0.12, 0.5], [0.25, 0.5]],
+    [[-0.1, 0.18], [-0.1, 0.0], [0.15, 0.0]],
+    [[-0.25, 0.13], [-0.25, -0.05], [0.0, -0.05], [0.0, -0.28]],
+    [[-0.46, 0.4], [-0.66, 0.4]],
+    [[1.05, 0.05], [1.2, 0.05], [1.2, 0.12], [1.27, 0.12]],
+    [[-0.25, 0.58], [-0.25, 0.86], [0.6, 0.86], [1.2, 0.86], [1.2, 0.7]],
+    [[-0.04, 0.3], [0.05, 0.3], [0.05, 0.2], [0.6, 0.2], [0.6, 0.15]]
+  ];
+  const segs = [];
+  paths.forEach((p) => [-0.025, 0, 0.025].forEach((off) => {
+    let dist = 0;
+    for (let i = 0; i < p.length - 1; i++) {
+      const [ax, az] = p[i], [bx, bz] = p[i + 1];
+      const len = Math.hypot(bx - ax, bz - az);
+      segs.push({ ax: ax + off, az: az + off, bx: bx + off, bz: bz + off, len, d0: dist });
+      dist += len;
+    }
+  }));
+  const traceMesh = add(guts, new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: 0xffffff }), 0.45, { instanced: segs.length, cast: false });
+  const e3 = new THREE.Euler();
+  segs.forEach((g, i) => {
+    q0.setFromEuler(e3.set(0, -Math.atan2(g.bz - g.az, g.bx - g.ax), 0));
+    traceMesh.setMatrixAt(i, m4.compose(v3.set((g.ax + g.bx) / 2, 0.0135, (g.az + g.bz) / 2), q0, s3.set(g.len + 0.012, 0.003, 0.012)));
+  });
+  q0.identity();
+  const maxD = Math.max(...segs.map((g) => g.d0 + g.len));
+  const dim = new THREE.Color(0x4a3424), lit = new THREE.Color(0xffb35c), c3 = new THREE.Color();
+  ctx.updateTraces = (flow, time, animate) => {
+    segs.forEach((g, i) => {
+      let k = clamp(flow * (maxD + 0.4) * 1.0 - g.d0 * 1.0);
+      if (animate && flow > 0.98) k *= 0.75 + 0.25 * Math.sin(time * 3 - g.d0 * 6);
+      traceMesh.setColorAt(i, c3.copy(dim).lerp(lit, k));
+    });
+    traceMesh.instanceColor.needsUpdate = true;
+  };
+  ctx.updateTraces(0, 0, false);
+
+  Object.assign(ctx.parts, { pivot, laptop, lid, cover, screws, cooler, blades, ram, ssd, pasteMat, keyMesh, keys, keyState, deck });
+}
+
+/* ---------------- screen drawing ---------------- */
+function drawScreen(ctx, mode, crack, site, kb, crackShape) {
+  const { canvas } = ctx.screen;
+  const g = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+  g.fillStyle = '#0b1226';
+  g.fillRect(0, 0, W, H);
+  g.textBaseline = 'alphabetic';
+  g.textAlign = 'left';
+  if (mode === 'keys') {
+    g.fillStyle = '#f48c1b';
+    g.font = `600 ${kb.last.length > 3 ? 120 : 220}px ${FONT}`;
+    g.textAlign = 'center';
+    g.fillText(kb.last || '?', W / 2, H * 0.52);
+    g.fillStyle = '#e9edf6';
+    g.font = `500 40px ${FONT}`;
+    g.fillText(site.t('kb.count', { n: kb.count, total: kb.total }), W / 2, H * 0.74);
+    g.fillStyle = 'rgba(233,237,246,0.6)';
+    g.font = `500 26px ${FONT}`;
+    g.fillText('Esc', W / 2, H * 0.86);
+  } else if (mode === 'visit') {
+    g.fillStyle = '#e9edf6';
+    g.font = `600 72px ${FONT}`;
+    g.fillText('Logic Computer', 70, 150);
+    g.fillStyle = '#f48c1b';
+    g.fillRect(70, 182, 160, 8);
+    const st = site.status();
+    g.fillStyle = st.open ? '#ffd08a' : '#e9edf6';
+    g.font = `500 34px ${FONT}`;
+    wrap(g, st.text, 70, 270, W - 140, 46);
+    g.fillStyle = 'rgba(233,237,246,0.75)';
+    g.font = `500 30px ${FONT}`;
+    g.fillText('Jl. Hayam Wuruk 29, Yogyakarta', 70, 470);
+    g.fillText('0851-0364-1188', 70, 520);
+  } else {
+    const bars = ['#c8c8c8', '#c8c800', '#00c8c8', '#00c800', '#c800c8', '#c80000', '#0000c8'];
+    bars.forEach((c, i) => { g.fillStyle = c; g.fillRect(i * W / 7, 0, W / 7 + 1, H * 0.6); });
+    g.fillStyle = '#e9edf6';
+    g.font = `600 64px ${FONT}`;
+    g.fillText('Logic Computer', 60, H * 0.6 + 110);
+    g.fillStyle = '#f48c1b';
+    g.fillRect(60, H * 0.6 + 140, 120, 8);
+    for (let i = 0; i < 8; i++) {
+      g.fillStyle = `rgb(${i * 36},${i * 36},${i * 36})`;
+      g.fillRect(W - 60 - (8 - i) * 44, H * 0.6 + 70, 44, 60);
+    }
+    if (crack > 0.01) drawCrack(g, W, H, crack, crackShape);
+  }
+  ctx.screen.tex.needsUpdate = true;
+}
+
+function wrap(g, text, x, y, maxW, lineH) {
+  const words = String(text).split(' ');
+  let line = '';
+  for (const w of words) {
+    const next = line ? line + ' ' + w : w;
+    if (g.measureText(next).width > maxW && line) { g.fillText(line, x, y); y += lineH; line = w; } else line = next;
+  }
+  if (line) g.fillText(line, x, y);
+}
+
+function drawCrack(g, W, H, amount, c) {
+  g.save();
+  g.globalAlpha = amount;
+  const grd = g.createRadialGradient(c.cx * W, c.cy * H, 4, c.cx * W, c.cy * H, W * 0.16);
+  grd.addColorStop(0, 'rgba(0,0,0,0.95)');
+  grd.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = grd;
+  g.fillRect(0, 0, W, H);
+  [['#ff2bd6', 0.21], ['#2bff7a', 0.47], ['#ffffff', 0.83]].forEach(([col, x]) => { g.fillStyle = col; g.fillRect(x * W, 0, 3, H); });
+  g.lineCap = 'round';
+  g.lineJoin = 'round';
+  for (const [w, col] of [[5, 'rgba(0,0,0,0.7)'], [1.6, 'rgba(255,255,255,0.9)']]) {
+    g.lineWidth = w;
+    g.strokeStyle = col;
+    c.lines.forEach((pts) => {
+      g.beginPath();
+      pts.forEach(([x, y], i) => (i ? g.lineTo(x * W, y * H) : g.moveTo(x * W, y * H)));
+      g.stroke();
+    });
+    c.rings.forEach(([r, a0, a1]) => { g.beginPath(); g.ellipse(c.cx * W, c.cy * H, r * W, r * W * 0.9, 0, a0, a1); g.stroke(); });
+  }
+  g.restore();
+}
+
+/* ---------------- mount ---------------- */
+export function mount(stage, site) {
+  const mode = stage.dataset.mode === 'single' ? 'single' : 'story';
+  const canvas = stage.querySelector('.stage__canvas');
+  const lensEl = stage.querySelector('.stage__lens');
+  const wipeEl = stage.querySelector('.stage__wipe');
+  const reduce = site.reduceMotion;
+  const small = Math.min(window.innerWidth, window.innerHeight) < 700;
+
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, small ? 1.5 : 1.75));
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.05;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+  const scene = new THREE.Scene();
+  const BG = new THREE.Color(0x07080b);
+  const THERMAL_BG = new THREE.Color(0x05020f);
+  scene.background = BG;
+  scene.fog = new THREE.Fog(0x07080b, 10, 24);
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.environmentIntensity = 0.35;
+
+  const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 80);
+  const lamp = new THREE.SpotLight(0xffe0b5, 90, 0, 0.55, 0.65, 2);
+  lamp.position.set(-2.4, 5.6, 2.6);
+  lamp.castShadow = true;
+  lamp.shadow.mapSize.set(small ? 1024 : 2048, small ? 1024 : 2048);
+  lamp.shadow.bias = -0.0004;
+  lamp.shadow.normalBias = 0.02;
+  scene.add(lamp, lamp.target);
+  const rim = new THREE.DirectionalLight(0x6d8cff, 1.4);
+  rim.position.set(3, 2.5, -4);
+  scene.add(rim, new THREE.HemisphereLight(0x8899cc, 0x120c08, 0.3));
+
+  const ctx = {
+    scene, thermalList: [], anchors: {}, parts: {},
+    hot: { uGain: { value: 1 }, uHot: { value: new THREE.Vector3() }, uHotAmt: { value: 0 } },
+    invalidate: () => { dirty = true; }
+  };
+  buildScene(ctx);
+  const P = ctx.parts;
+
+  /* ---- timeline ---- */
+  let beats = [];
+  let seq;
+  let anchorsY = [];
+  if (mode === 'story') {
+    beats = Array.from(document.querySelectorAll('[data-step]')).filter((el) => KF[el.dataset.step]);
+    seq = beats.map((el) => full(KF[el.dataset.step]));
+    if (!seq.length) seq = [full(KF.hero)];
+  } else {
+    const pair = SINGLE[stage.dataset.service] || SINGLE.lcd;
+    seq = pair.map(full);
+  }
+  let fTarget = 0, fShown = 0;
+  const kbIndex = beats.findIndex((b) => b.dataset.step === 'keyboard');
+  const hoverNone = window.matchMedia('(hover: none)');
+  let lensShown = false;
+  const state = evaluate(seq, 0, {});
+
+  function measure() {
+    anchorsY = beats.map((el) => {
+      const r = el.getBoundingClientRect();
+      return r.top + window.scrollY + r.height / 2 - window.innerHeight / 2;
+    });
+  }
+  function scrollF() {
+    const y = window.scrollY;
+    const a = anchorsY;
+    if (!a.length || y <= a[0]) return 0;
+    const n = a.length;
+    if (y >= a[n - 1]) return n - 1;
+    let i = 0;
+    while (i < n - 2 && y >= a[i + 1]) i++;
+    return i + smooth(0.18, 0.82, (y - a[i]) / Math.max(1, a[i + 1] - a[i]));
+  }
+
+  /* ---- sizes ---- */
+  const size = { w: 1, h: 1 };
+  function resize() {
+    const w = Math.max(1, stage.clientWidth), h = Math.max(1, stage.clientHeight);
+    size.w = w; size.h = h;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    if (mode === 'story' && w >= 900) camera.setViewOffset(w, h, -w * 0.2, 0, w, h);
+    else if (mode === 'story') camera.setViewOffset(w, h, 0, h * 0.17, w, h);
+    else camera.clearViewOffset();
+    camera.updateProjectionMatrix();
+    if (mode === 'story') measure();
+    dirty = true;
+  }
+
+  /* ---- input ---- */
+  const pointer = { x: 0, y: 0, inside: false, overUI: false, nx: 0, ny: 0, touchUntil: 0 };
+  let yaw = 0, pitch = 0, drag = null;
+  const raycaster = new THREE.Raycaster();
+  const ndc = new THREE.Vector2();
+
+  function localPoint(e) {
+    const r = canvas.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top, w: r.width, h: r.height };
+  }
+  window.addEventListener('pointermove', (e) => {
+    const p = localPoint(e);
+    pointer.overUI = !!(e.target.closest && e.target.closest('.panel, .bar, .rail, .svc__text, a, button, select'));
+    pointer.x = p.x; pointer.y = p.y;
+    pointer.inside = p.x >= 0 && p.y >= 0 && p.x <= p.w && p.y <= p.h;
+    pointer.nx = (p.x / p.w) * 2 - 1;
+    pointer.ny = (p.y / p.h) * 2 - 1;
+    if (drag) {
+      yaw -= (e.clientX - drag.x) * 0.3;
+      pitch += (e.clientY - drag.y) * 0.2;
+      pitch = clamp(pitch, -25, 25);
+      drag.x = e.clientX; drag.y = e.clientY;
+    }
+    dirty = true;
+  }, { passive: true });
+  document.addEventListener('mouseout', (e) => { if (!e.relatedTarget) { pointer.inside = false; dirty = true; } });
+
+  canvas.addEventListener('pointerdown', (e) => {
+    const p = localPoint(e);
+    if (e.pointerType === 'touch') {
+      pointer.x = p.x; pointer.y = p.y; pointer.inside = true;
+      pointer.touchUntil = performance.now() + 1800;
+    }
+    if (tester.active) {
+      ndc.set((p.x / p.w) * 2 - 1, -(p.y / p.h) * 2 + 1);
+      raycaster.setFromCamera(ndc, camera);
+      const hit = raycaster.intersectObject(P.keyMesh)[0];
+      if (hit && hit.instanceId != null) { tester.press(hit.instanceId, P.keys[hit.instanceId].label); return; }
+    }
+    drag = { x: e.clientX, y: e.clientY };
+    stage.classList.add('stage--dragging');
+    dirty = true;
+  });
+  const endDrag = () => { drag = null; stage.classList.remove('stage--dragging'); };
+  window.addEventListener('pointerup', endDrag);
+  window.addEventListener('pointercancel', endDrag);
+
+  /* ---- keyboard tester ---- */
+  const kbRoot = document.querySelector('[data-kb]');
+  const tester = {
+    active: false, last: '', count: 0, total: P.keys.length,
+    start() {
+      this.active = true;
+      if (kbRoot) {
+        kbRoot.querySelector('[data-kb-start]').hidden = true;
+        kbRoot.querySelector('[data-kb-live]').hidden = false;
+        kbRoot.querySelector('[data-kb-stop]').focus();
+      }
+      this.render();
+    },
+    stop() {
+      this.active = false;
+      if (kbRoot) {
+        kbRoot.querySelector('[data-kb-start]').hidden = false;
+        kbRoot.querySelector('[data-kb-live]').hidden = true;
+      }
+      dirty = true; screenKey = '';
+    },
+    press(i, label) {
+      P.keyState.pressed[i] = 1;
+      P.keyState.tested.add(i);
+      this.count = P.keyState.tested.size;
+      this.last = label;
+      setTimeout(() => { P.keyState.pressed[i] = 0; keysDirty = true; dirty = true; }, 140);
+      keysDirty = true;
+      this.render();
+    },
+    render() {
+      const out = kbRoot && kbRoot.querySelector('[data-kb-count]');
+      if (out) out.textContent = site.t('kb.count', { n: this.count, total: this.total });
+      screenKey = '';
+      dirty = true;
+    }
+  };
+  if (kbRoot) {
+    kbRoot.querySelector('[data-kb-start]').addEventListener('click', () => tester.start());
+    kbRoot.querySelector('[data-kb-stop]').addEventListener('click', () => tester.stop());
+  }
+  window.addEventListener('keydown', (e) => {
+    if (!tester.active) return;
+    if (e.code === 'Escape') { e.preventDefault(); tester.stop(); if (kbRoot) kbRoot.querySelector('[data-kb-start]').focus(); return; }
+    const i = P.keys.findIndex((k) => k.code === e.code);
+    if (i < 0) return;
+    e.preventDefault();
+    const label = e.key && e.key.length === 1 ? e.key.toUpperCase() : P.keys[i].label;
+    tester.press(i, e.key === ' ' ? 'Space' : label);
+  });
+  window.addEventListener('keyup', (e) => {
+    if (!tester.active) return;
+    const i = P.keys.findIndex((k) => k.code === e.code);
+    if (i >= 0) { P.keyState.pressed[i] = 0; keysDirty = true; dirty = true; }
+  });
+
+  /* ---- single mode toggle ---- */
+  stage.querySelectorAll('[data-view]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      fTarget = Number(btn.dataset.view);
+      stage.querySelectorAll('[data-view]').forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+      dirty = true;
+    });
+  });
+
+  /* ---- callouts ---- */
+  const callouts = Array.from(stage.querySelectorAll('.callout')).map((el) => ({ el, name: el.dataset.anchor, obj: ctx.anchors[el.dataset.anchor] }));
+  const wp = new THREE.Vector3();
+
+  /* ---- screen redraw bookkeeping ---- */
+  const crackShape = makeCrack();
+  let screenKey = '';
+  let keysDirty = true;
+  function refreshScreen(s) {
+    const m = tester.active ? 'keys' : s.screen;
+    const crackQ = Math.round(s.crack * 50) / 50;
+    const key = m + '|' + crackQ + '|' + site.lang() + '|' + tester.count + '|' + tester.last;
+    if (key === screenKey) return;
+    screenKey = key;
+    drawScreen(ctx, m, crackQ, site, tester, crackShape);
+  }
+  document.addEventListener('logic:lang', () => { screenKey = ''; dirty = true; });
+  document.addEventListener('logic:status', () => { screenKey = ''; dirty = true; });
+  if (document.fonts && document.fonts.load) {
+    document.fonts.load(`600 64px ${FONT}`).then(() => { ctx.drawMat(); screenKey = ''; dirty = true; if (mode === 'story') measure(); }).catch(() => {});
+  }
+
+  /* ---- apply state to the model ---- */
+  const cam = new THREE.Vector3();
+  const target = new THREE.Vector3();
+  const lampAim = { x: 0, z: 0 };
+  function apply(s, time, dt) {
+    const animate = !reduce.matches;
+    // laptop pose
+    P.lid.rotation.x = -s.lid * 112 * DEG;
+    P.lid.rotation.z = s.bent * 4 * DEG;
+    P.pivot.rotation.x = s.flip * Math.PI;
+    P.pivot.position.y = 0.138 + 1.15 * Math.sin(Math.PI * s.flip);
+    // screws: rise and spin, then travel to the numbered spots on the mat
+    const k1 = clamp(s.screws / 0.4), k2 = smooth(0.4, 1, s.screws);
+    P.screws.forEach((g) => {
+      const rest = g.userData.rest, spot = g.userData.spot;
+      const risenY = rest.y - 0.16 * ease(k1);
+      g.position.set(lerp(rest.x, spot.x, k2), lerp(risenY, spot.y, k2) - 0.35 * Math.sin(Math.PI * k2), lerp(rest.z, spot.z, k2));
+      g.rotation.y = ease(k1) * Math.PI * 8;
+    });
+    // bottom cover: lift, then set down behind the laptop
+    const c = ease(s.cover);
+    P.cover.position.set(0, 0.01 + 0.196 * c - 0.7 * Math.sin(Math.PI * c), 2.55 * c);
+    // inside parts
+    P.ram.rotation.x = -s.ram * 26 * DEG;
+    P.ram.position.set(0.75, 0.036 + 0.45 * s.ramAway, 0.33 + 0.35 * s.ramAway);
+    P.ssd.position.set(0.6 + 0.55 * s.ssd, 0.02 + 0.015 * s.ssd, 0);
+    P.cooler.position.y = 0.042 + 0.3 * ease(s.cooler);
+    P.cooler.rotation.z = -0.25 * ease(s.cooler);
+    P.pasteMat.color.copy(PASTE_OLD).lerp(PASTE_NEW, s.paste);
+    P.pasteMat.roughness = lerp(1, 0.3, s.paste);
+    if (animate) P.blades.rotation.y += dt * (2 + 10 * s.heat) * (s.flip > 0.98 || s.lens > 0.5 ? 1 : 0);
+    ctx.updateTraces(s.flow, time, animate);
+    if (keysDirty || P.keyState.missing !== s.missing) {
+      ctx.updateKeys(s.missing);
+      P.keyState.missing = s.missing;
+      keysDirty = false;
+    }
+    refreshScreen(s);
+
+    // camera
+    const fit = clamp(1.45 / camera.aspect, 1, 2.0);
+    const r = s.r * fit;
+    const az = (s.az + yaw) * DEG;
+    const el = clamp(s.el + pitch, 3, 85) * DEG;
+    target.set(s.tx, s.ty, s.tz);
+    cam.set(Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az)).multiplyScalar(r).add(target);
+    camera.position.copy(cam);
+    camera.lookAt(target);
+    camera.updateMatrixWorld();
+    scene.fog.near = r + 3;
+    scene.fog.far = r + 16;
+
+    // lamp follows the pointer a little
+    const ax = pointer.inside ? pointer.nx : 0, az2 = pointer.inside ? pointer.ny : 0;
+    const k = animate ? 1 - Math.exp(-dt * 3) : 1;
+    lampAim.x += (ax - lampAim.x) * k;
+    lampAim.z += (az2 - lampAim.z) * k;
+    lamp.position.set(-2.4 + lampAim.x * 1.8, 5.6, 2.6 + lampAim.z * 1.2);
+    lamp.target.position.set(s.tx * 0.5, 0, s.tz * 0.5);
+
+    // thermal
+    ctx.anchors.cpu.getWorldPosition(ctx.hot.uHot.value);
+    ctx.hot.uHotAmt.value = 0.95 * s.heat;
+    ctx.hot.uGain.value = 0.35 + 0.65 * s.heat;
+
+    // x-ray lens
+    const pr = renderer.getPixelRatio();
+    const touchLens = performance.now() < pointer.touchUntil;
+    const lensOn = s.lens > 0.5 && pointer.inside && !drag && (touchLens || (!hoverNone.matches && !pointer.overUI));
+    lensShown = lensOn;
+    const radius = (size.w < 700 ? 90 : 130);
+    lensUniform.value.set(pointer.x * pr, (size.h - pointer.y) * pr, lensOn ? radius * pr * smooth(0.5, 1, s.lens) : 0);
+    if (lensEl) {
+      lensEl.hidden = !lensOn;
+      if (lensOn) {
+        lensEl.style.setProperty('--r', radius + 'px');
+        lensEl.style.transform = `translate(${pointer.x}px, ${pointer.y}px)`;
+      }
+    }
+    if (wipeEl) {
+      const show = s.thermal > 0.005 && s.thermal < 0.995;
+      wipeEl.hidden = !show;
+      if (show) wipeEl.style.transform = `translateX(${s.thermal * size.w}px)`;
+    }
+
+    // callouts
+    callouts.forEach((co) => {
+      const w = co.obj ? calloutWeight(s, co.name) : 0;
+      if (w < 0.05) { co.el.style.opacity = '0'; return; }
+      co.obj.getWorldPosition(wp);
+      wp.project(camera);
+      const x = (wp.x * 0.5 + 0.5) * size.w, y = (-wp.y * 0.5 + 0.5) * size.h;
+      co.el.style.opacity = String(smooth(0.3, 1, w));
+      co.el.style.transform = `translate(${x}px, ${y}px)`;
+    });
+  }
+
+  function swap(useThermal) {
+    for (const item of ctx.thermalList) item.mesh.material = useThermal ? item.thermal : item.normal;
+  }
+  function draw(s) {
+    const th = s.thermal;
+    if (th <= 0.005) {
+      renderer.render(scene, camera);
+    } else if (th >= 0.995) {
+      scene.background = THERMAL_BG; swap(true);
+      renderer.render(scene, camera);
+      scene.background = BG; swap(false);
+    } else {
+      renderer.render(scene, camera);
+      scene.background = THERMAL_BG; swap(true);
+      renderer.shadowMap.autoUpdate = false;
+      renderer.setScissorTest(true);
+      renderer.setScissor(0, 0, Math.round(size.w * th), size.h);
+      renderer.render(scene, camera);
+      renderer.setScissorTest(false);
+      renderer.shadowMap.autoUpdate = true;
+      scene.background = BG; swap(false);
+    }
+  }
+
+  /* ---- loop ---- */
+  let dirty = true;
+  let running = false;
+  let visible = true;
+  let last = performance.now();
+  function frame(now) {
+    if (!running) return;
+    requestAnimationFrame(frame);
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    const time = now / 1000;
+    if (mode === 'story') fTarget = scrollF();
+    const before = fShown;
+    if (reduce.matches) fShown = mode === 'story' ? Math.round(fTarget) : fTarget;
+    else fShown += (fTarget - fShown) * (1 - Math.exp(-dt * (mode === 'story' ? 5 : 3)));
+    if (Math.abs(fTarget - fShown) < 1e-4) fShown = fTarget;
+    if (mode === 'story' && !drag && (yaw !== 0 || pitch !== 0)) {
+      const k = reduce.matches ? 1 : 1 - Math.exp(-dt * 2);
+      yaw -= yaw * k; pitch -= pitch * k;
+      if (Math.abs(yaw) < 0.01 && Math.abs(pitch) < 0.01) { yaw = 0; pitch = 0; }
+      dirty = true;
+    }
+    evaluate(seq, fShown, state);
+    // the tester only listens while the keyboard is on screen
+    if (tester.active && mode === 'story' && Math.round(fShown) !== kbIndex) tester.stop();
+    const animating = !reduce.matches && (lensShown || (state.flip > 0.98 && (state.flow > 0.98 || state.heat > 0.5)));
+    if (dirty || animating || before !== fShown) {
+      apply(state, time, dt);
+      draw(state);
+      dirty = false;
+    }
+  }
+  function setRunning(on) {
+    if (on === running) return;
+    running = on;
+    if (on) { last = performance.now(); dirty = true; requestAnimationFrame(frame); }
+  }
+  document.addEventListener('visibilitychange', () => setRunning(!document.hidden && visible));
+  if (mode === 'single' && 'IntersectionObserver' in window) {
+    new IntersectionObserver((entries) => {
+      visible = entries[0].isIntersecting;
+      setRunning(!document.hidden && visible);
+    }).observe(stage);
+  }
+  new ResizeObserver(resize).observe(stage);
+  if (mode === 'story') new ResizeObserver(() => { measure(); dirty = true; }).observe(document.body);
+  window.addEventListener('scroll', () => { dirty = true; }, { passive: true });
+  reduce.addEventListener('change', () => { dirty = true; });
+
+  resize();
+  if (mode === 'story') { measure(); fTarget = scrollF(); fShown = fTarget; }
+  setRunning(!document.hidden);
+  stage.classList.add('stage--ready');
+}

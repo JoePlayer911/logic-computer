@@ -1,0 +1,733 @@
+{
+ "services": [
+  {
+   "slug": "lcd-replacement",
+   "key": "lcd",
+   "name": {
+    "id": "Penggantian LCD",
+    "en": "LCD replacement",
+    "zh": "LCD更换"
+   },
+   "short": {
+    "id": "Layar",
+    "en": "Screen",
+    "zh": "屏幕"
+   },
+   "line": {
+    "id": "Layar rusak atau retak diganti baru.",
+    "en": "Damaged or cracked screens replaced.",
+    "zh": "更换损坏或破裂的屏幕。"
+   },
+   "intro": {
+    "id": "Pulihkan tampilan perangkat Anda dengan penggantian LCD ahli di Pusat Servis Komputer Logic.",
+    "en": "Restore your device's display with expert LCD replacement at Logic Computer Service Center.",
+    "zh": "Logic电脑服务中心为您提供专业的LCD更换，恢复设备显示。"
+   },
+   "body": {
+    "id": "Teknisi kami mengganti LCD yang rusak atau retak dengan layar berkualitas tinggi, memastikan visual yang jelas dan performa optimal.",
+    "en": "Our technicians replace damaged or cracked LCDs with high-quality screens, ensuring clear visuals and optimal performance.",
+    "zh": "我们的技术人员用高质量屏幕更换损坏或破裂的LCD，确保清晰的视觉效果和最佳性能。"
+   },
+   "listTitle": {
+    "id": "Keuntungan",
+    "en": "Benefits",
+    "zh": "好处"
+   },
+   "list": {
+    "id": [
+     "Tampilan yang jernih dan cerah",
+     "Pengalaman visual yang lebih baik",
+     "Pencegahan kerusakan lebih lanjut",
+     "Pemulihan fungsi perangkat"
+    ],
+    "en": [
+     "Clear and vibrant display",
+     "Improved visual experience",
+     "Prevention of further damage",
+     "Restored device functionality"
+    ],
+    "zh": [
+     "清晰且鲜艳的显示",
+     "改善视觉体验",
+     "防止进一步损坏",
+     "恢复设备功能"
+    ]
+   }
+  },
+  {
+   "slug": "keyboard-replacement",
+   "key": "keyboard",
+   "name": {
+    "id": "Penggantian Keyboard",
+    "en": "Keyboard replacement",
+    "zh": "键盘更换"
+   },
+   "short": {
+    "id": "Keyboard",
+    "en": "Keyboard",
+    "zh": "键盘"
+   },
+   "line": {
+    "id": "Keyboard rusak atau tidak berfungsi diganti.",
+    "en": "Damaged or faulty keyboards replaced.",
+    "zh": "更换损坏或失灵的键盘。"
+   },
+   "intro": {
+    "id": "Ganti keyboard yang rusak dengan layanan ahli di Pusat Servis Komputer Logic.",
+    "en": "Replace faulty keyboards with expert service at Logic Computer Service Center.",
+    "zh": "Logic电脑服务中心为您提供专业的键盘更换服务。"
+   },
+   "body": {
+    "id": "Teknisi kami mengganti keyboard yang rusak atau bermasalah dengan pengganti berkualitas tinggi, memastikan pengalaman mengetik yang nyaman dan andal.",
+    "en": "Our technicians replace damaged or malfunctioning keyboards with high-quality replacements, ensuring a comfortable and reliable typing experience.",
+    "zh": "我们的技术人员用高质量替换品更换损坏或故障的键盘，确保舒适且可靠的打字体验。"
+   },
+   "listTitle": {
+    "id": "Keuntungan",
+    "en": "Benefits",
+    "zh": "好处"
+   },
+   "list": {
+    "id": [
+     "Pemulihan fungsi mengetik",
+     "Peningkatan daya tahan dan kenyamanan",
+     "Pencegahan kerusakan lebih lanjut",
+     "Peningkatan produktivitas"
+    ],
+    "en": [
+     "Restored typing functionality",
+     "Improved durability and comfort",
+     "Prevention of further damage",
+     "Enhanced productivity"
+    ],
+    "zh": [
+     "恢复打字功能",
+     "提高耐用性和舒适度",
+     "防止进一步损坏",
+     "提升生产力"
+    ]
+   }
+  },
+  {
+   "slug": "hinge-repair",
+   "key": "hinge",
+   "name": {
+    "id": "Perbaikan Engsel",
+    "en": "Hinge repair",
+    "zh": "铰链修复"
+   },
+   "short": {
+    "id": "Engsel",
+    "en": "Hinge",
+    "zh": "铰链"
+   },
+   "line": {
+    "id": "Engsel longgar atau patah diperbaiki atau diganti.",
+    "en": "Loose or broken hinges repaired or replaced.",
+    "zh": "修复或更换松动、损坏的铰链。"
+   },
+   "intro": {
+    "id": "Perbaiki engsel laptop yang longgar atau rusak dengan layanan ahli di Pusat Servis Komputer Logic.",
+    "en": "Fix loose or broken laptop hinges with expert repair at Logic Computer Service Center.",
+    "zh": "Logic电脑服务中心为您提供专业的笔记本电脑铰链修复，解决松动或损坏问题。"
+   },
+   "body": {
+    "id": "Teknisi kami memperbaiki atau mengganti engsel yang rusak untuk mengembalikan operasi mulus dan integritas struktural pada laptop Anda.",
+    "en": "Our technicians repair or replace damaged hinges to restore smooth operation and structural integrity to your laptop.",
+    "zh": "我们的技术人员修复或更换损坏的铰链，恢复笔记本电脑的顺畅操作和结构完整性。"
+   },
+   "listTitle": {
+    "id": "Keuntungan",
+    "en": "Benefits",
+    "zh": "好处"
+   },
+   "list": {
+    "id": [
+     "Pemulihan gerakan engsel yang mulus",
+     "Peningkatan daya tahan laptop",
+     "Pencegahan kerusakan layar lebih lanjut",
+     "Pengalaman pengguna yang lebih baik"
+    ],
+    "en": [
+     "Restored smooth hinge movement",
+     "Improved laptop durability",
+     "Prevention of further screen damage",
+     "Enhanced user experience"
+    ],
+    "zh": [
+     "恢复顺畅的铰链运动",
+     "提高笔记本电脑耐用性",
+     "防止进一步的屏幕损坏",
+     "增强用户体验"
+    ]
+   }
+  },
+  {
+   "slug": "ram-upgrade",
+   "key": "ram",
+   "name": {
+    "id": "Tambah RAM",
+    "en": "RAM upgrade",
+    "zh": "内存升级"
+   },
+   "short": {
+    "id": "RAM",
+    "en": "RAM",
+    "zh": "内存"
+   },
+   "line": {
+    "id": "Tambah RAM supaya bisa membuka lebih banyak aplikasi sekaligus.",
+    "en": "More RAM, so more apps can run at once.",
+    "zh": "加装内存，同时运行更多程序。"
+   },
+   "intro": {
+    "id": "Tingkatkan performa perangkat Anda dengan upgrade RAM profesional di Pusat Servis Komputer Logic.",
+    "en": "Enhance your device performance with a professional RAM upgrade at Logic Computer Service Center.",
+    "zh": "Logic电脑服务中心为您提供专业的内存升级，提升设备性能。"
+   },
+   "body": {
+    "id": "Teknisi kami memasang RAM tambahan untuk meningkatkan kemampuan multitasking dan kecepatan perangkat Anda. Ideal untuk gamer, profesional, dan pengguna sehari-hari yang membutuhkan performa lebih baik.",
+    "en": "Our technicians install additional RAM to boost your device's multitasking capabilities and overall speed. Perfect for gamers, professionals, and everyday users needing improved performance.",
+    "zh": "我们的技术人员安装额外的内存，提升您的设备多任务处理能力和整体速度。非常适合游戏玩家、专业人士和需要更好性能的日常用户。"
+   },
+   "listTitle": {
+    "id": "Keuntungan",
+    "en": "Benefits",
+    "zh": "好处"
+   },
+   "list": {
+    "id": [
+     "Peningkatan performa multitasking",
+     "Waktu respons aplikasi lebih cepat",
+     "Pengalaman gaming dan editing video lebih baik",
+     "Ruang untuk aplikasi yang lebih berat nanti"
+    ],
+    "en": [
+     "Improved multitasking performance",
+     "Faster application response times",
+     "Enhanced gaming and video editing experience",
+     "Room for heavier apps later"
+    ],
+    "zh": [
+     "提升多任务处理性能",
+     "应用程序响应时间更快",
+     "增强游戏和视频编辑体验",
+     "以后也能运行更大的程序"
+    ]
+   }
+  },
+  {
+   "slug": "ssd-installation",
+   "key": "ssd",
+   "name": {
+    "id": "Pasang SSD",
+    "en": "SSD installation",
+    "zh": "SSD安装"
+   },
+   "short": {
+    "id": "SSD",
+    "en": "SSD",
+    "zh": "SSD"
+   },
+   "line": {
+    "id": "Pasang SSD supaya laptop menyala dan membuka aplikasi lebih cepat.",
+    "en": "An SSD, for faster start-up and app loading.",
+    "zh": "安装SSD，开机和打开程序更快。"
+   },
+   "intro": {
+    "id": "Tingkatkan kecepatan perangkat Anda dengan pemasangan SSD profesional di Pusat Servis Komputer Logic.",
+    "en": "Boost your device speed with professional SSD installation at Logic Computer Service Center.",
+    "zh": "Logic电脑服务中心为您提供专业的SSD安装，提升设备速度。"
+   },
+   "body": {
+    "id": "Teknisi kami memasang SSD di laptop atau komputer Anda. Dengan SSD, perangkat menyala lebih cepat dan membuka data lebih cepat.",
+    "en": "Our technicians install an SSD in your laptop or computer. With an SSD, the device starts up faster and opens files faster.",
+    "zh": "我们的技术人员为您的笔记本或电脑安装SSD。装了SSD，开机和打开文件都更快。"
+   },
+   "listTitle": {
+    "id": "Keuntungan",
+    "en": "Benefits",
+    "zh": "好处"
+   },
+   "list": {
+    "id": [
+     "Booting dan loading aplikasi lebih cepat",
+     "Peningkatan performa sistem secara keseluruhan",
+     "Umur lebih panjang dibandingkan HDD tradisional",
+     "Operasi yang hemat energi"
+    ],
+    "en": [
+     "Faster boot and application loading",
+     "Improved overall system performance",
+     "Longer lifespan compared to traditional HDDs",
+     "Energy-efficient operation"
+    ],
+    "zh": [
+     "更快启动和应用程序加载",
+     "整体系统性能提升",
+     "比传统HDD寿命更长",
+     "节能操作"
+    ]
+   }
+  },
+  {
+   "slug": "thermal-paste-reapplication",
+   "key": "thermal",
+   "name": {
+    "id": "Penggantian Thermal Paste",
+    "en": "Thermal paste replacement",
+    "zh": "更换导热膏"
+   },
+   "short": {
+    "id": "Thermal paste",
+    "en": "Thermal paste",
+    "zh": "导热膏"
+   },
+   "line": {
+    "id": "Laptop terlalu panas? Thermal paste lama diganti baru.",
+    "en": "Running hot? Old thermal paste replaced with new.",
+    "zh": "电脑过热？更换旧的导热膏。"
+   },
+   "intro": {
+    "id": "Cegah overheating dengan penggantian thermal paste profesional di Pusat Servis Komputer Logic.",
+    "en": "Prevent overheating with professional thermal paste reapplication at Logic Computer Service Center.",
+    "zh": "Logic电脑服务中心为您提供专业的热胶再涂，防止过热。"
+   },
+   "body": {
+    "id": "Teknisi kami mengganti thermal paste berkualitas tinggi untuk memastikan transfer panas optimal dari CPU atau GPU Anda, mengurangi suhu dan memperpanjang umur hardware.",
+    "en": "Our technicians reapply high-quality thermal paste to ensure optimal heat transfer from your CPU or GPU, reducing temperatures and extending hardware lifespan.",
+    "zh": "我们的技术人员重新涂抹高质量热胶，确保CPU或GPU的优热转移，降低温度并延长硬件寿命。"
+   },
+   "listTitle": {
+    "id": "Keuntungan",
+    "en": "Benefits",
+    "zh": "好处"
+   },
+   "list": {
+    "id": [
+     "Suhu operasi lebih rendah",
+     "Peningkatan stabilitas sistem",
+     "Umur hardware lebih panjang",
+     "Pencegahan thermal throttling"
+    ],
+    "en": [
+     "Lower operating temperatures",
+     "Improved system stability",
+     "Extended hardware lifespan",
+     "Prevention of thermal throttling"
+    ],
+    "zh": [
+     "降低运行温度",
+     "提高系统稳定性",
+     "延长硬件寿命",
+     "防止热节流"
+    ]
+   }
+  },
+  {
+   "slug": "mainboard-service",
+   "key": "mainboard",
+   "name": {
+    "id": "Servis Mainboard",
+    "en": "Mainboard service",
+    "zh": "主板维修"
+   },
+   "short": {
+    "id": "Mainboard",
+    "en": "Mainboard",
+    "zh": "主板"
+   },
+   "line": {
+    "id": "Laptop mati total, tidak mengisi daya, atau mati sendiri.",
+    "en": "Won't turn on, won't charge, or shuts down by itself.",
+    "zh": "无法开机、无法充电或自动关机。"
+   },
+   "intro": {
+    "id": "Perbaikan ahli untuk semua masalah mainboard di Pusat Servis Komputer Logic.",
+    "en": "Expert repairs for all your motherboard issues at Logic Computer Service Center.",
+    "zh": "Logic电脑服务中心为您提供所有主板问题的专业维修。"
+   },
+   "body": {
+    "id": "Teknisi kami yang terampil mendiagnosis dan memperbaiki masalah mainboard seperti kegagalan total, masalah charging, atau shutdown tiba-tiba. Dengan alat canggih dan suku cadang asli, kami memastikan perangkat Anda kembali optimal.",
+    "en": "Our skilled technicians diagnose and repair motherboard problems such as complete failure, charging issues, or random shutdowns. Using advanced tools and genuine parts, we ensure your device is restored to optimal performance.",
+    "zh": "我们的技术人员使用先进的工具和正品零件，诊断并修复主板问题，如完全故障、充电问题或随机关机，确保您的设备恢复最佳性能。"
+   },
+   "listTitle": {
+    "id": "Gejala Umum",
+    "en": "Common Symptoms",
+    "zh": "常见症状"
+   },
+   "list": {
+    "id": [
+     "Komputer tidak mau menyala",
+     "Tidak ada charging atau masalah daya",
+     "Shutdown atau restart acak",
+     "Overheating atau bau terbakar"
+    ],
+    "en": [
+     "Computer won’t turn on",
+     "No charging or power issues",
+     "Random shutdowns or restarts",
+     "Overheating or burning smell"
+    ],
+    "zh": [
+     "电脑无法开机",
+     "无法充电或电源问题",
+     "随机关机或重启",
+     "过热或烧焦气味"
+    ]
+   }
+  }
+ ],
+ "strings": {
+  "skip": {
+   "id": "Langsung ke isi",
+   "en": "Skip to content",
+   "zh": "跳到内容"
+  },
+  "nav.services": {
+   "id": "Layanan",
+   "en": "Services",
+   "zh": "服务"
+  },
+  "nav.visit": {
+   "id": "Lokasi",
+   "en": "Location",
+   "zh": "位置"
+  },
+  "lang.label": {
+   "id": "Bahasa",
+   "en": "Language",
+   "zh": "语言"
+  },
+  "call": {
+   "id": "Telepon 0851-0364-1188",
+   "en": "Call 0851-0364-1188",
+   "zh": "致电 0851-0364-1188"
+  },
+  "hero.eyebrow": {
+   "id": "Servis laptop dan komputer di Yogyakarta",
+   "en": "Laptop and computer repair in Yogyakarta",
+   "zh": "日惹笔记本和电脑维修"
+  },
+  "hero.title": {
+   "id": "Laptop rusak? Bawa ke Jl. Hayam Wuruk 29.",
+   "en": "Broken laptop? Bring it to Jl. Hayam Wuruk 29.",
+   "zh": "笔记本坏了？请带到 Hayam Wuruk 路29号。"
+  },
+  "hero.lead": {
+   "id": "Kami mengganti layar, keyboard, dan engsel, menambah RAM dan SSD, memperbaiki mainboard, dan mengganti thermal paste.",
+   "en": "We replace screens, keyboards and hinges, add RAM and SSDs, repair mainboards and renew thermal paste.",
+   "zh": "我们更换屏幕、键盘和铰链，加装内存和SSD，维修主板，更换导热膏。"
+  },
+  "hero.hours": {
+   "id": "Lokasi dan jam buka",
+   "en": "Location and hours",
+   "zh": "地址和营业时间"
+  },
+  "hint.pointer": {
+   "id": "Gerakkan kursor di atas laptop untuk melihat isinya.",
+   "en": "Move your pointer over the laptop to see inside it.",
+   "zh": "把光标移到笔记本上，可以看到内部。"
+  },
+  "hint.touch": {
+   "id": "Sentuh laptop untuk melihat isinya.",
+   "en": "Touch the laptop to see inside it.",
+   "zh": "触摸笔记本，可以看到内部。"
+  },
+  "details": {
+   "id": "Detail layanan",
+   "en": "Service details",
+   "zh": "服务详情"
+  },
+  "kb.start": {
+   "id": "Uji keyboard ini",
+   "en": "Test this keyboard",
+   "zh": "测试这个键盘"
+  },
+  "kb.stop": {
+   "id": "Berhenti",
+   "en": "Stop",
+   "zh": "停止"
+  },
+  "kb.help": {
+   "id": "Tekan tombol di keyboard Anda, atau ketuk tombol di model. Esc untuk berhenti.",
+   "en": "Press keys on your keyboard, or tap keys on the model. Esc stops the test.",
+   "zh": "按您键盘上的键，或点击模型上的键。按 Esc 停止。"
+  },
+  "kb.count": {
+   "id": "{n} dari {total} tombol sudah diuji",
+   "en": "{n} of {total} keys tested",
+   "zh": "已测试 {n}/{total} 个键"
+  },
+  "open.title": {
+   "id": "Bagian dalam",
+   "en": "Inside",
+   "zh": "内部"
+  },
+  "open.text": {
+   "id": "Untuk RAM, SSD, pendingin, dan mainboard, casing bawah dibuka dulu.",
+   "en": "For RAM, SSD, cooling and mainboard work, the bottom cover comes off first.",
+   "zh": "加装内存、SSD，处理散热和主板时，要先打开底盖。"
+  },
+  "thermal.after": {
+   "id": "Pasta lama dibersihkan dan pasta baru dioleskan, supaya panas prosesor bisa berpindah ke pendingin.",
+   "en": "The old paste is cleaned off and new paste goes on, so heat can move from the processor to the cooler.",
+   "zh": "清除旧导热膏，涂上新的，让处理器的热量能传到散热器。"
+  },
+  "thermal.note": {
+   "id": "Warna panas di model ini hanya ilustrasi, bukan hasil ukur.",
+   "en": "The heat colours on this model are an illustration, not a measurement.",
+   "zh": "模型上的热量颜色只是示意，不是测量结果。"
+  },
+  "visit.title": {
+   "id": "Kunjungi kami",
+   "en": "Visit us",
+   "zh": "欢迎到店"
+  },
+  "visit.address": {
+   "id": "Alamat",
+   "en": "Address",
+   "zh": "地址"
+  },
+  "visit.hours": {
+   "id": "Jam buka",
+   "en": "Opening hours",
+   "zh": "营业时间"
+  },
+  "visit.maps": {
+   "id": "Buka di Google Maps",
+   "en": "Open in Google Maps",
+   "zh": "在谷歌地图中打开"
+  },
+  "visit.mapTitle": {
+   "id": "Peta lokasi Logic Computer",
+   "en": "Map of Logic Computer",
+   "zh": "Logic Computer 位置地图"
+  },
+  "hours.weekdays": {
+   "id": "Senin–Jumat",
+   "en": "Monday–Friday",
+   "zh": "周一至周五"
+  },
+  "hours.sat": {
+   "id": "Sabtu",
+   "en": "Saturday",
+   "zh": "周六"
+  },
+  "hours.sun": {
+   "id": "Minggu",
+   "en": "Sunday",
+   "zh": "周日"
+  },
+  "hours.weekdaysTime": {
+   "id": "08.00–20.00",
+   "en": "8 AM–8 PM",
+   "zh": "上午8点至晚上8点"
+  },
+  "hours.satTime": {
+   "id": "08.00–18.00",
+   "en": "8 AM–6 PM",
+   "zh": "上午8点至下午6点"
+  },
+  "hours.closed": {
+   "id": "Tutup",
+   "en": "Closed",
+   "zh": "休息"
+  },
+  "status.open": {
+   "id": "Buka sekarang. Tutup pukul {time}.",
+   "en": "Open now. Closes at {time}.",
+   "zh": "营业中，{time}关门。"
+  },
+  "status.closed": {
+   "id": "Tutup sekarang. Buka lagi {day} pukul {time}.",
+   "en": "Closed now. Opens {day} at {time}.",
+   "zh": "现在休息，{day}{time}开门。"
+  },
+  "day.today": {
+   "id": "hari ini",
+   "en": "today",
+   "zh": "今天"
+  },
+  "day.tomorrow": {
+   "id": "besok",
+   "en": "tomorrow",
+   "zh": "明天"
+  },
+  "days": {
+   "id": [
+    "Minggu",
+    "Senin",
+    "Selasa",
+    "Rabu",
+    "Kamis",
+    "Jumat",
+    "Sabtu"
+   ],
+   "en": [
+    "Sunday",
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday"
+   ],
+   "zh": [
+    "周日",
+    "周一",
+    "周二",
+    "周三",
+    "周四",
+    "周五",
+    "周六"
+   ]
+  },
+  "stage.loading": {
+   "id": "Memuat model 3D",
+   "en": "Loading the 3D model",
+   "zh": "正在加载3D模型"
+  },
+  "stage.error": {
+   "id": "Model 3D tidak bisa dimuat di perangkat ini. Daftar layanan tetap bisa dipakai.",
+   "en": "The 3D model could not load on this device. The service list still works.",
+   "zh": "此设备无法加载3D模型，服务列表仍可使用。"
+  },
+  "stage.drag": {
+   "id": "Seret untuk memutar",
+   "en": "Drag to turn",
+   "zh": "拖动旋转"
+  },
+  "svc.back": {
+   "id": "Semua layanan",
+   "en": "All services",
+   "zh": "全部服务"
+  },
+  "svc.before": {
+   "id": "Sebelum",
+   "en": "Before",
+   "zh": "维修前"
+  },
+  "svc.after": {
+   "id": "Sesudah",
+   "en": "After",
+   "zh": "维修后"
+  },
+  "svc.view": {
+   "id": "Tampilan model",
+   "en": "Model view",
+   "zh": "模型视图"
+  },
+  "svc.other": {
+   "id": "Layanan lain",
+   "en": "Other services",
+   "zh": "其他服务"
+  },
+  "svc.bring": {
+   "id": "Bawa laptop Anda ke Jl. Hayam Wuruk 29, Yogyakarta, atau telepon dulu.",
+   "en": "Bring your laptop to Jl. Hayam Wuruk 29, Yogyakarta, or call first.",
+   "zh": "请把笔记本带到日惹 Hayam Wuruk 路29号，或先打电话。"
+  },
+  "photo.paste": {
+   "id": "Thermal paste lama yang sudah kering dan keras.",
+   "en": "Old thermal paste, dried out and hard.",
+   "zh": "已经干硬的旧导热膏。"
+  },
+  "callout.cpu": {
+   "id": "Prosesor",
+   "en": "Processor",
+   "zh": "处理器"
+  },
+  "callout.fan": {
+   "id": "Kipas",
+   "en": "Fan",
+   "zh": "风扇"
+  },
+  "callout.ram": {
+   "id": "RAM",
+   "en": "RAM",
+   "zh": "内存"
+  },
+  "callout.ssd": {
+   "id": "SSD",
+   "en": "SSD",
+   "zh": "SSD"
+  },
+  "callout.paste": {
+   "id": "Thermal paste",
+   "en": "Thermal paste",
+   "zh": "导热膏"
+  },
+  "callout.hinge": {
+   "id": "Engsel",
+   "en": "Hinge",
+   "zh": "铰链"
+  },
+  "callout.screws": {
+   "id": "Sekrup",
+   "en": "Screws",
+   "zh": "螺丝"
+  },
+  "callout.battery": {
+   "id": "Baterai",
+   "en": "Battery",
+   "zh": "电池"
+  },
+  "footer": {
+   "id": "© Logic Computer, Yogyakarta",
+   "en": "© Logic Computer, Yogyakarta",
+   "zh": "© Logic Computer，日惹"
+  }
+ },
+ "contact": {
+  "phoneDisplay": "0851-0364-1188",
+  "phoneTel": "+6285103641188",
+  "address": {
+   "id": [
+    "Jl. Hayam Wuruk No. 29, Tegal Panggung",
+    "Kec. Danurejan, Kota Yogyakarta",
+    "Daerah Istimewa Yogyakarta 55212"
+   ],
+   "en": [
+    "Jl. Hayam Wuruk No. 29, Tegal Panggung",
+    "Danurejan, Yogyakarta City",
+    "Special Region of Yogyakarta 55212, Indonesia"
+   ],
+   "zh": [
+    "Hayam Wuruk路29号, Tegal Panggung",
+    "Danurejan区, 日惹市",
+    "日惹特别区 55212, 印度尼西亚"
+   ]
+  },
+  "mapsLink": "https://maps.google.com/?cid=5034472469784116321",
+  "mapsEmbed": "https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3953.168803683214!2d110.37050441476663!3d-7.793313194380614!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x2e7a582a2c44b48d%3A0x45de0a0998f73c61!2sLogic%20Computer!5e0!3m2!1sen!2sid!4v1698765432109!5m2!1sen!2sid",
+  "hours": [
+   null,
+   [
+    8,
+    20
+   ],
+   [
+    8,
+    20
+   ],
+   [
+    8,
+    20
+   ],
+   [
+    8,
+    20
+   ],
+   [
+    8,
+    20
+   ],
+   [
+    8,
+    18
+   ]
+  ]
+ }
+}
