@@ -24,7 +24,7 @@
   document.querySelectorAll('[data-lang-select]').forEach(function (sel) {
     sel.addEventListener('change', function () { location.href = sel.value + location.hash; });
   });
-  if (window.matchMedia('(hover: none)').matches) {
+  if (window.matchMedia('(hover: none), (pointer: coarse)').matches) {
     document.querySelectorAll('[data-hint][data-touch]').forEach(function (el) { el.textContent = el.getAttribute('data-touch'); });
   }
 

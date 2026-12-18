@@ -642,7 +642,7 @@ export function mount(stage, site) {
   const wipeEl = stage.querySelector('.stage__wipe');
   const reduce = site.reduceMotion;
   const small = Math.min(window.innerWidth, window.innerHeight) < 700;
-  const touch = window.matchMedia('(hover: none)').matches;
+  const touch = window.matchMedia('(hover: none), (pointer: coarse)').matches;
   const dpr = window.devicePixelRatio || 1;
 
   // phones already have dense screens, so they skip the extra smoothing pass
@@ -700,7 +700,7 @@ export function mount(stage, site) {
   const JUMP_MS = 1100;
   const jumpTo = {};
   const kbIndex = beats.findIndex((b) => b.dataset.step === 'keyboard');
-  const hoverNone = window.matchMedia('(hover: none)');
+  const hoverNone = window.matchMedia('(hover: none), (pointer: coarse)');
   let lensShown = false;
   const state = evaluate(seq, 0, {});
 

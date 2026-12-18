@@ -255,7 +255,7 @@ a:hover { color: var(--paper); }
   .callout { font-size: 0.75rem; padding: 2px 7px; }
 }
 /* touch screens: the model only follows the scroll; touches go straight to the page */
-@media (hover: none) {
+@media (hover: none), (pointer: coarse) {
   .panel__hint, .tester, .stage__drag { display: none; }
   .stage__canvas { pointer-events: none; touch-action: auto; cursor: auto; }
 }
