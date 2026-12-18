@@ -642,13 +642,17 @@ export function mount(stage, site) {
   const wipeEl = stage.querySelector('.stage__wipe');
   const reduce = site.reduceMotion;
   const small = Math.min(window.innerWidth, window.innerHeight) < 700;
+  const touch = window.matchMedia('(hover: none)').matches;
+  const dpr = window.devicePixelRatio || 1;
 
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, small ? 1.5 : 1.75));
+  // phones already have dense screens, so they skip the extra smoothing pass
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: !(touch && dpr >= 2), powerPreference: 'high-performance' });
+  let pixelRatio = Math.min(dpr, touch ? 1.5 : small ? 1.5 : 1.75);
+  renderer.setPixelRatio(pixelRatio);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.05;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = touch ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
 
   const scene = new THREE.Scene();
   const BG = new THREE.Color(0x07080b);
@@ -663,7 +667,7 @@ export function mount(stage, site) {
   const lamp = new THREE.SpotLight(0xffe0b5, 90, 0, 0.55, 0.65, 2);
   lamp.position.set(-2.4, 5.6, 2.6);
   lamp.castShadow = true;
-  lamp.shadow.mapSize.set(small ? 1024 : 2048, small ? 1024 : 2048);
+  lamp.shadow.mapSize.set(touch ? 512 : small ? 1024 : 2048, touch ? 512 : small ? 1024 : 2048);
   lamp.shadow.bias = -0.0004;
   lamp.shadow.normalBias = 0.02;
   scene.add(lamp, lamp.target);
@@ -703,7 +707,7 @@ export function mount(stage, site) {
   function measure() {
     anchorsY = beats.map((el) => {
       const r = el.getBoundingClientRect();
-      return r.top + window.scrollY + r.height / 2 - window.innerHeight / 2;
+      return r.top + window.scrollY + r.height / 2 - viewH / 2;
     });
   }
   function scrollF() {
@@ -719,13 +723,20 @@ export function mount(stage, site) {
 
   /* ---- sizes ---- */
   const size = { w: 1, h: 1 };
+  let viewH = window.innerHeight;
   function resize() {
     const w = Math.max(1, stage.clientWidth), h = Math.max(1, stage.clientHeight);
+    // On phones the address bar slides in and out while scrolling and changes the height a little.
+    // Resizing the drawing buffer on every one of those changes made the page lag, so small
+    // height-only changes are ignored.
+    if (touch && w === size.w && Math.abs(h - size.h) < size.h * 0.2) return;
     size.w = w; size.h = h;
+    viewH = window.innerHeight;
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
+    const portrait = h > w;
     if (mode === 'story' && w >= 900) camera.setViewOffset(w, h, -w * 0.2, 0, w, h);
-    else if (mode === 'story') camera.setViewOffset(w, h, 0, h * 0.17, w, h);
+    else if (mode === 'story') camera.setViewOffset(w, h, 0, h * (portrait ? 0.22 : 0.17), w, h);
     else camera.clearViewOffset();
     camera.updateProjectionMatrix();
     if (mode === 'story') measure();
@@ -763,7 +774,6 @@ export function mount(stage, site) {
     const p = localPoint(e);
     if (e.pointerType === 'touch') {
       pointer.x = p.x; pointer.y = p.y; pointer.inside = true;
-      pointer.touchUntil = performance.now() + 1800;
     }
     if (tester.active) {
       ndc.set((p.x / p.w) * 2 - 1, -(p.y / p.h) * 2 + 1);
@@ -913,7 +923,7 @@ export function mount(stage, site) {
     refreshScreen(s);
 
     // camera
-    const fit = clamp(1.45 / camera.aspect, 1, 2.0);
+    const fit = clamp(1.5 / camera.aspect, 1, 2.2);
     const r = s.r * fit;
     const az = (s.az + yaw) * DEG;
     const el = clamp(s.el + pitch, 3, 85) * DEG;
@@ -940,8 +950,7 @@ export function mount(stage, site) {
 
     // x-ray lens
     const pr = renderer.getPixelRatio();
-    const touchLens = performance.now() < pointer.touchUntil;
-    const lensOn = s.lens > 0.5 && pointer.inside && !drag && (touchLens || (!hoverNone.matches && !pointer.overUI));
+    const lensOn = s.lens > 0.5 && pointer.inside && !drag && !hoverNone.matches && !pointer.overUI;
     lensShown = lensOn;
     const radius = (size.w < 700 ? 90 : 130);
     lensUniform.value.set(pointer.x * pr, (size.h - pointer.y) * pr, lensOn ? radius * pr * smooth(0.5, 1, s.lens) : 0);
@@ -1040,7 +1049,27 @@ export function mount(stage, site) {
       apply(state, time, dt);
       draw(state);
       dirty = false;
+      watchSpeed(dt);
+    } else {
+      slowFrames = 0; countedFrames = 0;
     }
+  }
+  // If frames take longer than 1/40 s on average, render fewer pixels, then drop the shadows.
+  let slowFrames = 0, countedFrames = 0;
+  function watchSpeed(dt) {
+    countedFrames++;
+    if (dt > 1 / 40) slowFrames++;
+    if (countedFrames < 45) return;
+    if (slowFrames > 30) {
+      if (pixelRatio > 1) {
+        pixelRatio = Math.max(1, pixelRatio - 0.25);
+        renderer.setPixelRatio(pixelRatio);
+        renderer.setSize(size.w, size.h, false);
+      } else if (lamp.castShadow) {
+        lamp.castShadow = false;
+      }
+    }
+    slowFrames = 0; countedFrames = 0;
   }
   function setRunning(on) {
     if (on === running) return;

@@ -86,7 +86,12 @@ a:hover { color: var(--paper); }
 
 /* ---- 3D stage ---- */
 .stage { position: relative; overflow: hidden; background: var(--ink); }
-.stage--story { position: fixed; inset: 0; z-index: 0; }
+.stage--story {
+  /* 100lvh = the screen height with the phone's address bar hidden, so the
+     3D view does not change size while the bar slides in and out */
+  position: fixed; top: 0; left: 0; right: 0; z-index: 0;
+  height: 100vh; height: 100lvh;
+}
 .stage__canvas { display: block; width: 100%; height: 100%; touch-action: pan-y; cursor: grab; }
 .stage--dragging .stage__canvas { cursor: grabbing; }
 .stage--failed .stage__canvas { visibility: hidden; }
@@ -233,6 +238,24 @@ a:hover { color: var(--paper); }
   .svc { grid-template-columns: 1fr; padding-top: 72px; }
   .stage--single { order: -1; position: relative; top: auto; height: 58svh; }
 }
+/* phones held upright: model in the top part, text in a compact sheet below it */
+@media (max-width: 899px) and (orientation: portrait) {
+  .stage--story::after { background: linear-gradient(0deg, rgba(7 8 11 / 0.92) 0%, rgba(7 8 11 / 0.6) 34%, rgba(7 8 11 / 0) 52%); }
+  .beat { padding: 72px 12px calc(14px + env(safe-area-inset-bottom)); }
+  .chapter--hero .beat { padding-bottom: 72px; }
+  .panel { width: 100%; max-width: none; padding: 14px 16px; }
+  .panel h1 { font-size: 1.7rem; }
+  .panel h2 { font-size: 1.4rem; }
+  .panel p { margin-bottom: 0.6em; }
+  .panel__lead { font-size: 1rem; }
+  .panel__eyebrow { font-size: 0.9rem; margin-bottom: 0.4em; }
+  .actions { margin-top: 0.8em; }
+  .btn { padding: 9px 14px; font-size: 0.95rem; }
+  .scroll-cue { bottom: 12px; font-size: 0.85rem; }
+  .callout { font-size: 0.75rem; padding: 2px 7px; }
+}
+@media (hover: none) { .panel__hint { display: none; } }
+
 @media (max-width: 599px) {
   .bar__nav a:not(.bar__call) { display: none; }
   .visit { grid-template-columns: 1fr; }
