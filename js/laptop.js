@@ -585,7 +585,7 @@ function drawScreen(ctx, mode, crack, site, kb, crackShape) {
     g.fillStyle = 'rgba(233,237,246,0.75)';
     g.font = `500 30px ${FONT}`;
     g.fillText('Jl. Hayam Wuruk 29, Yogyakarta', 70, 470);
-    g.fillText('0851-0364-1188', 70, 520);
+    g.fillText('0851-0364-1188 (WhatsApp)', 70, 520);
   } else {
     const bars = ['#c8c8c8', '#c8c800', '#00c8c8', '#00c800', '#c800c8', '#c80000', '#0000c8'];
     bars.forEach((c, i) => { g.fillStyle = c; g.fillRect(i * W / 7, 0, W / 7 + 1, H * 0.6); });

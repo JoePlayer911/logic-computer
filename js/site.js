@@ -209,6 +209,20 @@
   };
   window.LogicSite = api;
 
+  /* ---- TikTok profile: load TikTok's script only when it is close to the screen ---- */
+  var tiktok = document.querySelector('.tiktok-embed');
+  if (tiktok && 'IntersectionObserver' in window) {
+    var tiktokSeen = new IntersectionObserver(function (entries) {
+      if (!entries[0].isIntersecting || root.classList.contains('lite')) return;
+      tiktokSeen.disconnect();
+      var s = document.createElement('script');
+      s.src = 'https://www.tiktok.com/embed.js';
+      s.async = true;
+      document.body.appendChild(s);
+    }, { rootMargin: '600px 0px' });
+    tiktokSeen.observe(tiktok);
+  }
+
   renderStatus();
   setInterval(function () {
     renderStatus();

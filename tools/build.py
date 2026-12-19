@@ -9,6 +9,7 @@ The pages read fine without JavaScript. Also writes sitemap.xml.
 import json
 from datetime import date
 from html import escape
+from urllib.parse import quote
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -89,6 +90,9 @@ def business():
         'logo': BASE + 'assets/logic-mark.svg',
         'description': raw('hero.lead'),
         'telephone': '+62 851-0364-1188',
+        'sameAs': [CONTACT['tiktok']],
+        'contactPoint': {'@type': 'ContactPoint', 'telephone': '+62 851-0364-1188', 'contactType': 'customer service',
+                         'url': 'https://wa.me/' + CONTACT['whatsapp']},
         'address': {
             '@type': 'PostalAddress',
             'streetAddress': 'Jl. Hayam Wuruk No. 29, Tegal Panggung, Danurejan',
@@ -255,7 +259,30 @@ def address_block():
 
 
 def call_button():
-    return f'<a class="btn btn--call" href="tel:{CONTACT["phoneTel"]}">{t("call")}</a>'
+    return f'<a class="btn btn--quiet" href="tel:{CONTACT["phoneTel"]}">{t("call")}</a>'
+
+
+def wa_url():
+    return f'https://wa.me/{CONTACT["whatsapp"]}?text={quote(raw("wa.text"))}'
+
+
+def contact_buttons():
+    """WhatsApp first (the main channel in Indonesia), then a normal phone call."""
+    return f'<a class="btn btn--call" href="{escape(wa_url())}" rel="noopener">{t("wa")}</a> {call_button()}'
+
+
+def tiktok_section():
+    url, handle = CONTACT['tiktok'], CONTACT['tiktokHandle']
+    # TikTok's own creator embed. js/site.js loads TikTok's script only when this part is
+    # close to the screen and the full version is shown; without it the link still works.
+    return f'''  <section class="social" id="tiktok">
+    <h2>{t('tiktok.title')}</h2>
+    <blockquote class="tiktok-embed" cite="{url}" data-unique-id="{handle}" data-embed-type="creator" style="max-width: 780px; min-width: 288px;">
+      <section><a href="{url}?refer=creator_embed" rel="noopener">@{handle}</a></section>
+    </blockquote>
+    <p><a class="btn btn--quiet" href="{url}" rel="noopener">{t('tiktok.link')}</a></p>
+  </section>
+'''
 
 
 def hours_table():
@@ -271,6 +298,8 @@ def footer():
     return f'''<footer class="foot">
   <p>{address_block()}</p>
   <p><a href="tel:{CONTACT['phoneTel']}">{CONTACT['phoneDisplay']}</a></p>
+  <p><a href="{escape(wa_url())}" rel="noopener">WhatsApp</a></p>
+  <p><a href="{CONTACT['tiktok']}" rel="noopener">TikTok @{CONTACT['tiktokHandle']}</a></p>
   <p>{t('footer')}</p>
 </footer>
 {lite_bar()}</body>
@@ -352,7 +381,7 @@ def build_home():
         <p class="panel__eyebrow">{t('hero.eyebrow')}</p>
         <h1>{t('hero.title.pre')}<a class="hero__link" href="#kunjungi">{t('hero.title.link')}</a>{t('hero.title.post')}</h1>
         <p class="panel__lead">{t('hero.lead')}</p>
-        <p class="actions">{call_button()} <a class="btn btn--quiet" href="#kunjungi">{t('hero.hours')}</a></p>
+        <p class="actions">{contact_buttons()} <a class="btn btn--quiet" href="#kunjungi">{t('hero.hours')}</a></p>
         <p class="panel__hint" data-hint data-touch="{t('hint.touch')}">{t('hint.pointer')}</p>
       </div>
     </div>
@@ -377,7 +406,7 @@ def build_home():
           <div>
             <h3>{t('visit.address')}</h3>
             {address_block()}
-            <p class="actions">{call_button()} <a class="btn btn--quiet" href="{CONTACT['mapsLink']}" rel="noopener">{t('visit.maps')}</a></p>
+            <p class="actions">{contact_buttons()} <a class="btn btn--quiet" href="{CONTACT['mapsLink']}" rel="noopener">{t('visit.maps')}</a></p>
           </div>
           <div>
             <h3>{t('visit.hours')}</h3>
@@ -388,7 +417,7 @@ def build_home():
       </div>
     </div>
   </section>
-{faq_section()}</main>
+{tiktok_section()}{faq_section()}</main>
 ''')
     parts.append(footer())
     return ''.join(parts)
@@ -428,7 +457,7 @@ def build_service(s):
     <div class="svc__visit">
       <p>{t('svc.bring')}</p>
       <p class="status" data-status></p>
-      <p class="actions">{call_button()} <a class="btn btn--quiet" href="{home('#kunjungi')}">{t('hero.hours')}</a></p>
+      <p class="actions">{contact_buttons()} <a class="btn btn--quiet" href="{home('#kunjungi')}">{t('hero.hours')}</a></p>
     </div>
     <nav class="others" aria-label="{t('svc.other')}">
       <h2>{t('svc.other')}</h2>

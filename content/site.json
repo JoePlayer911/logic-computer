@@ -674,9 +674,9 @@
    "zh": "其他服务"
   },
   "svc.bring": {
-   "id": "Bawa laptop Anda ke Jl. Hayam Wuruk 29, Yogyakarta, atau telepon dulu.",
-   "en": "Bring your laptop to Jl. Hayam Wuruk 29, Yogyakarta, or call first.",
-   "zh": "请把笔记本带到日惹 Hayam Wuruk 路29号，或先打电话。"
+   "id": "Bawa laptop Anda ke Jl. Hayam Wuruk 29, Yogyakarta, atau tanya dulu lewat WhatsApp atau telepon.",
+   "en": "Bring your laptop to Jl. Hayam Wuruk 29, Yogyakarta, or ask first on WhatsApp or by phone.",
+   "zh": "请把笔记本带到日惹 Hayam Wuruk 路29号，或先通过 WhatsApp 或电话咨询。"
   },
   "photo.paste": {
    "id": "Thermal paste lama yang sudah kering dan keras.",
@@ -819,9 +819,9 @@
    "zh": "怎么联系 Logic Computer？"
   },
   "faq.a4": {
-   "id": "Telepon 0851-0364-1188, atau datang langsung ke toko.",
-   "en": "Call 0851-0364-1188, or come to the shop.",
-   "zh": "请致电 0851-0364-1188，或直接到店。"
+   "id": "Telepon atau WhatsApp ke 0851-0364-1188, atau datang langsung ke toko.",
+   "en": "Call or WhatsApp 0851-0364-1188, or come to the shop.",
+   "zh": "请致电或 WhatsApp 0851-0364-1188，或直接到店。"
   },
   "title.home": {
    "id": "Logic Computer, servis laptop di Yogyakarta",
@@ -842,6 +842,31 @@
    "id": "Beranda",
    "en": "Home",
    "zh": "首页"
+  },
+  "wa": {
+   "id": "Chat WhatsApp",
+   "en": "Chat on WhatsApp",
+   "zh": "WhatsApp 联系"
+  },
+  "wa.text": {
+   "id": "Halo Logic Computer, saya mau tanya soal servis.",
+   "en": "Hello Logic Computer, I have a question about a repair.",
+   "zh": "你好 Logic Computer，我想咨询维修。"
+  },
+  "call.short": {
+   "id": "Telepon",
+   "en": "Call",
+   "zh": "打电话"
+  },
+  "tiktok.title": {
+   "id": "Ikuti kami di TikTok",
+   "en": "Follow us on TikTok",
+   "zh": "在 TikTok 上关注我们"
+  },
+  "tiktok.link": {
+   "id": "Buka @afuk_si_dokter_kaspersky di TikTok",
+   "en": "Open @afuk_si_dokter_kaspersky on TikTok",
+   "zh": "在 TikTok 打开 @afuk_si_dokter_kaspersky"
   }
  },
  "contact": {
@@ -897,6 +922,9 @@
   "geo": [
    -7.793313194380614,
    110.37050441476663
-  ]
+  ],
+  "whatsapp": "6285103641188",
+  "tiktok": "https://www.tiktok.com/@afuk_si_dokter_kaspersky",
+  "tiktokHandle": "afuk_si_dokter_kaspersky"
  }
 }
