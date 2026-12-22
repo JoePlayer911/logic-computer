@@ -61,7 +61,8 @@ const SEQUENCES = [
   {
     when: (A, B) => A.flip !== B.flip || A.cover !== B.cover,
     back: (A, B) => B.cover < A.cover || B.flip < A.flip,
-    win: { lid: [0, 0.32], flip: [0.26, 0.62], screws: [0.56, 0.82], cover: [0.78, 1] }
+    // the SSD comes out last, after the cover has left: before that it would stick out through the cover
+    win: { lid: [0, 0.32], flip: [0.26, 0.62], screws: [0.56, 0.82], cover: [0.78, 1], ssd: [0.86, 1] }
   },
   {
     when: (A, B) => A.paste !== B.paste && A.cover === B.cover,
@@ -69,6 +70,12 @@ const SEQUENCES = [
     win: { thermal: [0, 0.35], cooler: [0.1, 0.55], paste: [0.55, 1] }
   }
 ];
+
+/* The SSD in the space of the inside parts: the top edge of the card at its slot, how far the card
+   tips up there, and how far it then slides out along its own length. */
+const SSD_SLOT = { x: 0.2, y: 0.0255 };
+const SSD_TIP = 22 * DEG;
+const SSD_OUT = 0.3;
 
 function full(kf) { return { ...BASE, ...kf }; }
 
@@ -689,15 +696,21 @@ function buildScene(ctx) {
   const chipMat = std({ color: 0x111215, roughness: 0.45 });
   for (let i = 0; i < 4; i++) add(ram, new THREE.BoxGeometry(0.18, 0.01, 0.12), chipMat, 0.5, { pos: [-0.33 + i * 0.22, 0.011, 0.27] });
 
-  // SSD (M.2)
+  // SSD (M.2). The group sits on the edge of the card at its slot, so the card can tip up there
+  // and slide out along its own length, like a real one (see apply). Slid flat across the board,
+  // it went through the port block next to it.
   add(guts, new THREE.BoxGeometry(0.06, 0.025, 0.24), std({ color: 0x0f1012, roughness: 0.6 }), 0.45, { pos: [0.17, 0.024, 0] });
   const ssd = new THREE.Group();
-  ssd.position.set(0.6, 0.02, 0);
+  ssd.position.set(SSD_SLOT.x, SSD_SLOT.y, 0);
   guts.add(ssd);
-  anchors.ssd = ssd;
-  add(ssd, new THREE.BoxGeometry(0.8, 0.01, 0.22), std({ color: 0x0d1424, roughness: 0.5 }), 0.5);
-  add(ssd, new THREE.BoxGeometry(0.5, 0.003, 0.18), std({ color: 0xf48c1b, roughness: 0.7 }), 0.5, { pos: [0.08, 0.009, 0], cast: false });
-  add(ssd, new THREE.BoxGeometry(0.04, 0.011, 0.2), std({ color: 0xd4a640, metalness: 1, roughness: 0.3 }), 0.5, { pos: [-0.38, 0, 0] });
+  add(ssd, new THREE.BoxGeometry(0.8, 0.01, 0.22), std({ color: 0x0d1424, roughness: 0.5 }), 0.5, { pos: [0.4, -0.0055, 0] });
+  add(ssd, new THREE.BoxGeometry(0.5, 0.003, 0.18), std({ color: 0xf48c1b, roughness: 0.7 }), 0.5, { pos: [0.48, 0.001, 0], cast: false });
+  add(ssd, new THREE.BoxGeometry(0.04, 0.011, 0.2), std({ color: 0xd4a640, metalness: 1, roughness: 0.3 }), 0.5, { pos: [0.02, -0.0055, 0] });
+  // the label starts near the far end of the card: there it covers the bare end and not the sticker,
+  // and it stays clear of the chapter list at the right edge of the window
+  anchors.ssd = new THREE.Object3D();
+  anchors.ssd.position.set(0.62, 0, 0);
+  ssd.add(anchors.ssd);
 
   // small parts on the board
   const rand = mulberry32(7);
@@ -1276,7 +1289,10 @@ export function mount(stage, site) {
     // inside parts
     P.ram.rotation.x = -s.ram * 26 * DEG;
     P.ram.position.set(0.75, 0.036 + 0.45 * s.ramAway, 0.33 + 0.35 * s.ramAway);
-    P.ssd.position.set(0.6 + 0.55 * s.ssd, 0.02 + 0.015 * s.ssd, 0);
+    // SSD: the card tips up at its slot, then slides out along its own length
+    const tip = SSD_TIP * smooth(0, 0.55, s.ssd), out = SSD_OUT * smooth(0.4, 1, s.ssd);
+    P.ssd.rotation.z = tip;
+    P.ssd.position.set(SSD_SLOT.x + out * Math.cos(tip), SSD_SLOT.y + out * Math.sin(tip), 0);
     P.cooler.position.y = 0.042 + 0.3 * ease(s.cooler);
     P.cooler.rotation.z = -0.25 * ease(s.cooler);
     P.pasteMat.color.copy(PASTE_OLD).lerp(PASTE_NEW, s.paste);
