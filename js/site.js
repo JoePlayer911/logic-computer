@@ -203,8 +203,9 @@
   /* ---- loading screen (home page) ----
      The script in <head> puts the class "intro" on <html> for a fresh visit. Then the loading
      screen covers the page from the first paint, and the visitor can tighten the 8 screws of a
-     laptop cover while the 3D view loads. When the 3D view is ready, the screws that are still
-     loose turn tight by themselves and the loading screen opens to the page.
+     laptop base while the 3D view loads. When the 3D view is ready, the screws that are still
+     loose turn tight by themselves, the light of the laptop comes on and the loading screen
+     opens to the page.
      ?intro in the address shows the loading screen on every load. ?intro=stay also keeps it
      open until all 8 screws are tight, to try the screws on a fast connection. */
   function setupBoot() {
@@ -222,6 +223,8 @@
     var againBtn = el.querySelector('[data-boot-again]');
     var skipBtn = el.querySelector('[data-boot-skip]');
     var driver = el.querySelector('[data-boot-driver]');
+    var lid = el.querySelector('[data-boot-lid]');
+    var tilt = el.querySelector('[data-boot-tilt]');
     var total = screws.length;
     var tight = 0;
     var firstTap = 0;        // time of the visitor's first tap on a screw in this round
@@ -233,23 +236,66 @@
     var others = Array.prototype.filter.call(document.body.children, function (node) {
       return node !== el && node.tagName !== 'SCRIPT';
     });
+    function isLoose(screw) { return screw.getAttribute('aria-pressed') !== 'true'; }
 
     function showCount() { countEl.textContent = t('boot.count', { n: tight, total: total }); }
 
+    // the handle of the screwdriver comes down on the screw, turns and lifts off
     function drive(screw) {
       if (!driver || !driver.animate || reduceMotion.matches) return;
       driver.style.left = screw.style.getPropertyValue('--x');
       driver.style.top = screw.style.getPropertyValue('--y');
       driver.animate([
-        { opacity: 0, transform: 'scale(1.35) rotate(0deg)' },
-        { opacity: 1, transform: 'scale(1) rotate(80deg)', offset: 0.16 },
-        { opacity: 1, transform: 'scale(1) rotate(500deg)', offset: 0.8 },
-        { opacity: 0, transform: 'scale(1.35) rotate(540deg)' }
+        { opacity: 0, transform: 'scale(1.4)' },
+        { opacity: 1, transform: 'scale(1)', offset: 0.16 },
+        { opacity: 1, transform: 'scale(1)', offset: 0.8 },
+        { opacity: 0, transform: 'scale(1.4)' }
       ], { duration: 600, easing: 'ease-out' });
+      var handle = driver.firstElementChild;
+      if (handle && handle.animate) {
+        handle.animate([{ transform: 'rotate(0deg)' }, { transform: 'rotate(540deg)' }],
+          { duration: 600, easing: 'cubic-bezier(0.3, 0.7, 0.2, 1)' });
+      }
+    }
+
+    // a ring and a few sparks fly out from under the handle of the screwdriver
+    function burst(screw) {
+      if (!lid || !lid.animate || reduceMotion.matches) return;
+      var x = screw.style.getPropertyValue('--x'), y = screw.style.getPropertyValue('--y');
+      var reach = (lid.offsetWidth || 560) * 0.11;
+      var above = driver && driver.parentNode === lid ? driver : null; // the handle is drawn over them
+      function fly(className, frames, ms) {
+        var bit = document.createElement('i');
+        bit.className = className;
+        bit.style.left = x;
+        bit.style.top = y;
+        lid.insertBefore(bit, above);
+        bit.animate(frames, { duration: ms, easing: 'cubic-bezier(0.15, 0.6, 0.3, 1)' });
+        setTimeout(function () { if (bit.parentNode) bit.parentNode.removeChild(bit); }, ms + 40);
+      }
+      fly('boot__pulse', [
+        { opacity: 0.9, transform: 'translate(-50%, -50%) scale(0.45)' },
+        { opacity: 0, transform: 'translate(-50%, -50%) scale(1.5)' }
+      ], 460);
+      for (var i = 0; i < 7; i++) {
+        var angle = (i + Math.random() * 0.8) / 7 * Math.PI * 2;
+        var far = reach * (0.55 + Math.random() * 0.6);
+        fly('boot__spark', [
+          { opacity: 1, transform: 'translate(-50%, -50%) scale(1)' },
+          { opacity: 0, transform: 'translate(-50%, -50%) translate(' + (Math.cos(angle) * far).toFixed(1) + 'px, ' +
+            (Math.sin(angle) * far).toFixed(1) + 'px) scale(0.3)' }
+        ], 380 + Math.round(Math.random() * 240));
+      }
+    }
+
+    // all screws are tight: the light of the laptop comes on, `wait` ms from now
+    function power(wait) {
+      el.style.setProperty('--power-wait', wait + 'ms');
+      el.classList.add('boot--tight');
     }
 
     function tighten(screw, byVisitor) {
-      if (screw.getAttribute('aria-pressed') === 'true') return;
+      if (!isLoose(screw)) return;
       screw.setAttribute('aria-pressed', 'true');
       tight++;
       el.style.setProperty('--loose', String(total - tight));
@@ -258,11 +304,15 @@
       if (!firstTap) firstTap = now;
       lastAction = now;
       drive(screw);
+      burst(screw);
       if (navigator.vibrate) { try { navigator.vibrate(8); } catch (e) { /* not allowed here */ } }
       if (tight < total) { showCount(); return; }
       var seconds = ((now - firstTap) / 1000).toFixed(1);
       countEl.textContent = t('boot.done', { time: lang === 'id' ? seconds.replace('.', ',') : seconds });
-      if (done) { leaving = true; setTimeout(function () { hide(false); }, 700); }
+      var moving = !reduceMotion.matches;
+      power(moving ? 300 : 0); // the last screw has nearly stopped turning by then
+      // the light is fully on 0.8 s after the tap; the screen opens a moment later
+      if (done) { leaving = true; setTimeout(function () { hide(false); }, moving ? 1000 : 700); }
       else againBtn.hidden = false;
     }
 
@@ -287,17 +337,23 @@
       if (stay && tight < total) return; // ?intro=stay: wait until the visitor has tightened all screws
       againBtn.hidden = true;
       leaving = true;
-      var loose = screws.filter(function (s) { return s.getAttribute('aria-pressed') !== 'true'; });
+      var loose = screws.filter(isLoose);
       var moving = !reduceMotion.matches;
       loose.forEach(function (s, i) {
         if (moving) s.style.setProperty('--wait', (i * 45) + 'ms');
         tighten(s, false);
       });
-      if (loose.length) showCount();
-      var wait = !moving ? 250
-        : loose.length ? loose.length * 45 + 600
-        : Math.max(250, 650 - (performance.now() - lastAction));
-      setTimeout(function () { hide(false); }, wait);
+      if (!loose.length) {
+        // the visitor had tightened every screw before the 3D view was ready: the light is on already
+        setTimeout(function () { hide(false); }, moving ? Math.max(250, 650 - (performance.now() - lastAction)) : 250);
+        return;
+      }
+      showCount();
+      // The last screw has stopped turning after `turned` ms. Then the light of the laptop comes on,
+      // and the screen opens when the light is nearly at full strength.
+      var turned = moving ? loose.length * 45 + 400 : 0;
+      power(turned);
+      setTimeout(function () { hide(false); }, moving ? turned + 450 : 250);
     }
 
     function onScrew(e) {
@@ -314,6 +370,9 @@
       firstTap = 0;
       lastAction = performance.now();
       el.style.setProperty('--loose', String(total));
+      // the light of the laptop goes off at once
+      el.style.setProperty('--power-wait', '0ms');
+      el.classList.remove('boot--tight');
       againBtn.hidden = true;
       showCount();
       if (hadFocus && screws[0]) screws[0].focus({ preventScroll: true });
@@ -322,6 +381,23 @@
       if (!ready) enterLite();
       hide(true);
     });
+    // PC: the bench leans a little toward the mouse, and the light spot on the base follows the mouse
+    if (pc && tilt) {
+      var aim = null;
+      var aimQueued = false;
+      el.addEventListener('pointermove', function (e) {
+        if (e.pointerType && e.pointerType !== 'mouse') return;
+        aim = [e.clientX / Math.max(1, window.innerWidth) * 2 - 1, e.clientY / Math.max(1, window.innerHeight) * 2 - 1];
+        if (aimQueued) return;
+        aimQueued = true;
+        requestAnimationFrame(function () {
+          aimQueued = false;
+          if (!open) return;
+          tilt.style.setProperty('--px', Math.max(-1, Math.min(1, aim[0])).toFixed(3));
+          tilt.style.setProperty('--py', Math.max(-1, Math.min(1, aim[1])).toFixed(3));
+        });
+      });
+    }
 
     el.classList.add('boot--live');
     root.classList.add('boot-open');

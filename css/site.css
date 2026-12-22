@@ -364,18 +364,33 @@ a:hover { color: var(--paper); }
 
 /* ---- loading screen (home page) ----
    The script in <head> puts the class "intro" on <html> for a fresh visit (tools/build.py, intro_script).
-   Only then is the loading screen shown. The visitor tightens the 8 screws of a laptop cover while the
-   3D view loads; js/site.js ("loading screen") closes it when the 3D view is ready. */
+   Only then is the loading screen shown. The visitor tightens the 8 screws of a laptop base while the
+   3D view loads; js/site.js ("loading screen") opens it when the 3D view is ready.
+   The drawings come from tools/boot_art.py. The bench is one flat picture, tipped back in perspective.
+   Nothing on it has a depth of its own: a loose screw and the loose base look raised because they
+   are drawn larger, moved, and with a shadow. */
 .boot { display: none; }
 .intro .boot {
   --loose: 8; /* how many screws are still loose; js/site.js keeps the number up to date */
   position: fixed; inset: 0; z-index: 20;
   display: flex; flex-direction: column;
   padding: 20px 16px calc(20px + env(safe-area-inset-bottom));
-  overflow-y: auto; overscroll-behavior: contain;
-  background: radial-gradient(ellipse 80% 60% at 50% 46%, #121a33 0%, var(--ink) 70%);
+  overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain;
+  /* two lamps in the brand colours at the sides, as in the 3D view */
+  background:
+    radial-gradient(ellipse 44% 40% at 14% 52%, rgba(53 89 201 / 0.3), rgba(53 89 201 / 0) 72%),
+    radial-gradient(ellipse 44% 40% at 86% 52%, rgba(244 140 27 / 0.17), rgba(244 140 27 / 0) 72%),
+    radial-gradient(ellipse 80% 60% at 50% 46%, #121a33 0%, var(--ink) 70%);
   transition: opacity 0.5s ease;
 }
+/* the two lamps get brighter when all screws are tight */
+.intro .boot::before {
+  content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0;
+  background:
+    radial-gradient(ellipse 50% 46% at 12% 52%, rgba(79 125 255 / 0.4), rgba(79 125 255 / 0) 72%),
+    radial-gradient(ellipse 50% 46% at 88% 52%, rgba(255 138 42 / 0.32), rgba(255 138 42 / 0) 72%);
+}
+.intro .boot--tight::before { opacity: 1; }
 .intro .boot:focus { outline: none; }
 /* If js/site.js never starts (for example a network error), the loading screen hides itself after 8 seconds. */
 .intro .boot:not(.boot--live) { animation: boot-stuck 0.01s linear 8s forwards; }
@@ -384,8 +399,10 @@ a:hover { color: var(--paper); }
 .boot-open { overflow: hidden; scrollbar-gutter: stable; }
 .boot--leave, .boot--out { opacity: 0; pointer-events: none; }
 .intro .boot--out { transition-duration: 0.2s; }
+/* the colours and the screw parts that the drawings share; it takes no room */
+.boot__defs { position: absolute; width: 0; height: 0; overflow: hidden; }
 
-.boot__inner { display: grid; justify-items: center; gap: 14px; width: min(100%, 640px); margin: auto; text-align: center; }
+.boot__inner { position: relative; display: grid; justify-items: center; gap: 14px; width: min(100%, 720px); margin: auto; text-align: center; }
 .boot__brand { display: flex; align-items: center; gap: 10px; margin: 0; font: 600 0.95rem var(--display); }
 .boot__brand img { display: block; }
 .boot__title { margin: 0; max-width: 22ch; font: 500 clamp(1.2rem, 3.6vw, 1.7rem)/1.2 var(--display); text-wrap: balance; }
@@ -394,38 +411,91 @@ a:hover { color: var(--paper); }
   width: min(100%, (100vh - 330px) * 1.52);
   width: min(100%, (100svh - 330px) * 1.52);
   min-width: min(100%, 290px);
+  perspective: 1100px;
+}
+/* The bench, tipped back like a table seen from the front. On a PC it leans a little toward the
+   mouse: js/site.js writes the place of the mouse into --px and --py (-1 to 1). */
+.boot__tilt {
+  position: absolute; inset: 0;
+  transform: rotateX(calc(16deg - var(--py, 0) * 4deg)) rotateY(calc(var(--px, 0) * 5deg)) scale(0.93);
+  transform-origin: 50% 58%;
 }
 .boot__mat, .boot__cover { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
-/* the cover sits a little above the mat while screws are loose: slightly larger, with more shadow */
+/* light in the two brand colours from under the laptop; it comes on when all screws are tight */
+.boot__glow {
+  position: absolute; inset: 1.43% 1.56%; border-radius: 2.2% / 3.3%; opacity: 0;
+  background:
+    radial-gradient(60% 60% at 0% 50%, rgba(93 131 255 / 0.8), rgba(93 131 255 / 0)),
+    radial-gradient(60% 60% at 100% 50%, rgba(244 140 27 / 0.8), rgba(244 140 27 / 0));
+}
+.boot--tight .boot__glow { opacity: 1; }
+/* The shadow of the base on the mat: while screws are loose the base sits higher, so the shadow lies
+   further away and is darker. The blur stays the same: a blur that changes would be drawn again for
+   every frame, which is slow on a phone. */
+.boot__shade {
+  position: absolute; left: 7.8%; top: 10.5%; width: 86.25%; height: 83.8%; border-radius: 5.1% / 8%;
+  background: #03060f;
+  opacity: calc(0.5 + var(--loose) * 0.04);
+  filter: blur(13px);
+  transform: translate(calc(var(--loose) * 0.145%), calc(var(--loose) * 0.4%));
+}
 .boot__lid { position: absolute; inset: 0; transform: scale(calc(1 + var(--loose) * 0.0035)); }
-.boot__shade { opacity: calc(0.3 + var(--loose) * 0.06); }
-/* a band of light that crosses the cover once when the 3D view is ready; the box has the cover's outline */
+/* the first of the three small light windows at the front edge */
+.boot__led {
+  position: absolute; left: 72.81%; top: 86.43%; width: 1.72%; height: 1.05%; border-radius: 99px; opacity: 0;
+  background: #cfdcff; box-shadow: 0 0 0.5em 0.12em rgba(125 157 255 / 0.85);
+}
+.boot--tight .boot__led { opacity: 1; }
+/* Light on the cover: a soft spot (on a PC it follows the mouse) and a band that crosses the cover
+   once when all screws are tight. The box has the outline of the cover. */
 .boot__shine { position: absolute; inset: 8.1% 6.875%; overflow: hidden; border-radius: 4.7% / 7.4%; pointer-events: none; }
+.boot__shine::before {
+  content: ""; position: absolute; left: 5%; top: -30%; width: 90%; aspect-ratio: 1; border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(255 255 255 / 0.12), rgba(255 255 255 / 0));
+  transform: translate(calc(var(--px, -0.3) * 36%), calc(var(--py, -0.5) * 26%));
+}
 .boot__shine::after {
   content: ""; position: absolute; top: -20%; bottom: -20%; left: 0; width: 34%;
-  background: linear-gradient(100deg, rgba(255 255 255 / 0), rgba(255 255 255 / 0.13), rgba(255 255 255 / 0));
+  background: linear-gradient(100deg, rgba(255 255 255 / 0), rgba(255 255 255 / 0.2), rgba(255 255 255 / 0));
   transform: translateX(-130%) skewX(-14deg);
 }
+.boot--tight .boot__shine::after { transform: translateX(330%) skewX(-14deg); }
 .screw {
   position: absolute; left: var(--x); top: var(--y);
-  width: max(15%, 44px); aspect-ratio: 1; margin: 0; padding: 0;
+  width: max(15%, 46px); aspect-ratio: 1; margin: 0; padding: 0;
   transform: translate(-50%, -50%);
   border: 0; border-radius: 50%; background: none; cursor: pointer;
   -webkit-tap-highlight-color: transparent; touch-action: manipulation;
 }
 .screw[aria-pressed="true"] { cursor: default; }
 .screw:focus-visible { outline-offset: -3px; }
-.screw svg { position: absolute; inset: 0; display: block; width: 100%; height: 100%; pointer-events: none; }
-/* a loose screw stands out of its hole and is turned back; a tight screw sits in the hole */
-.screw__head { transform: translate(6%, -8%) scale(1.18) rotate(-50deg); }
-.screw[aria-pressed="true"] .screw__head { transform: translate(0, 0) scale(1) rotate(720deg); }
-.screw[aria-pressed="true"] .screw__ring { opacity: 0; }
+.screw svg, .screw__lift { position: absolute; inset: 0; display: block; width: 100%; height: 100%; pointer-events: none; }
+/* A loose screw stands out of its hole: the head is larger, moved toward the light and turned back,
+   with a shadow under it and an orange ring around the hole. A tight screw sits in the hole. */
+.screw__lift { transform: translate(3%, -7%) scale(1.16); }
+.screw__lift::before {
+  content: ""; position: absolute; left: 31%; top: 45%; width: 46%; height: 42%; border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(0 0 0 / 0.62) 45%, rgba(0 0 0 / 0));
+}
+.screw__slot { transform: rotate(calc(var(--turn, 0deg) - 50deg)); }
+.screw[aria-pressed="true"] .screw__lift { transform: none; }
+.screw[aria-pressed="true"] .screw__lift::before { opacity: 0; }
+.screw[aria-pressed="true"] .screw__slot { transform: rotate(calc(var(--turn, 0deg) + 720deg)); }
+.screw[aria-pressed="true"] .screw__ring { opacity: 0; transform: scale(0.82); }
 /* the handle of the screwdriver, seen from above; js/site.js moves it to the screw and turns it */
 .boot__driver {
-  position: absolute; left: 50%; top: 50%; width: 13%; aspect-ratio: 1; margin: -6.5% 0 0 -6.5%;
+  position: absolute; left: 50%; top: 50%; width: 14%; aspect-ratio: 1; margin: -7% 0 0 -7%;
   opacity: 0; pointer-events: none;
 }
-.boot__driver svg { display: block; width: 100%; height: 100%; }
+.boot__driver::before {
+  content: ""; position: absolute; inset: -4%; border-radius: 50%; transform: translate(7%, 12%);
+  background: radial-gradient(closest-side, rgba(0 0 0 / 0.5) 62%, rgba(0 0 0 / 0));
+}
+.boot__driver svg { position: relative; display: block; width: 100%; height: 100%; }
+/* a ring and sparks that fly off a screw when the visitor tightens it; js/site.js adds and removes them */
+.boot__pulse, .boot__spark { position: absolute; aspect-ratio: 1; border-radius: 50%; opacity: 0; pointer-events: none; }
+.boot__pulse { width: 15%; border: 2px solid var(--orange); }
+.boot__spark { width: max(0.9%, 4px); background: var(--orange-light); box-shadow: 0 0 6px 1px rgba(244 140 27 / 0.9); }
 .boot__count { margin: 0; min-height: 1.6em; font: 500 0.95rem/1.6 var(--mono); color: var(--orange-light); font-variant-numeric: tabular-nums; }
 .boot__status { display: grid; justify-items: center; gap: 8px; margin: 0; color: var(--muted); font-size: 0.9rem; }
 .boot__bar { position: relative; display: block; width: min(240px, 60vw); height: 3px; overflow: hidden; border-radius: 2px; background: var(--line); }
@@ -436,25 +506,52 @@ a:hover { color: var(--paper); }
 .boot--ready .boot__bar::after { transform: none; }
 .boot__actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; min-height: 46px; margin: 0; }
 .boot__actions .btn { padding: 10px 16px; font-size: 0.95rem; }
+@media (max-width: 599px) {
+  /* a small bench: the same view needs a nearer eye point and a smaller shadow */
+  .boot__bench { perspective: 620px; }
+  .boot__shade { filter: blur(7px); }
+}
 @media (max-height: 520px) and (orientation: landscape) {
-  /* a phone held sideways: the laptop cover at the left, the text at the right */
+  /* a phone held sideways: the laptop base at the left, the text at the right */
   .intro .boot { padding: 12px 20px; }
   .boot__inner { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); column-gap: 24px; row-gap: 8px; width: min(100%, 860px); align-items: center; }
-  .boot__bench { grid-column: 1; grid-row: 1 / span 5; width: min(100%, (100vh - 24px) * 1.52); width: min(100%, (100svh - 24px) * 1.52); }
+  .boot__bench { grid-column: 1; grid-row: 1 / span 5; width: min(100%, (100vh - 24px) * 1.52); width: min(100%, (100svh - 24px) * 1.52); perspective: 800px; }
+  .boot__shade { filter: blur(8px); }
   .boot__brand, .boot__title, .boot__count, .boot__status, .boot__actions { grid-column: 2; }
 }
+@media (hover: hover) and (pointer: fine) {
+  .screw:not([aria-pressed="true"]):hover .screw__lift { transform: translate(3%, -10%) scale(1.24); }
+  .screw:not([aria-pressed="true"]):hover .screw__ring { filter: brightness(1.4); }
+}
 @media (prefers-reduced-motion: no-preference), (hover: hover) and (pointer: fine) {
+  /* the screen opens: the picture comes toward the visitor while it fades */
   .boot__inner { transition: transform 0.5s cubic-bezier(0.5, 0, 0.9, 0.5); }
-  .boot--leave .boot__inner { transform: scale(1.14); }
+  .boot--leave .boot__inner { transform: scale(1.2); }
+  /* the bench comes in once, then floats a little */
+  .boot__bench { animation: boot-in 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) backwards, boot-float 11s ease-in-out 0.7s infinite; }
+  .boot__tilt { transition: transform 0.3s cubic-bezier(0.2, 0.7, 0.3, 1); }
+  .boot__shine::before { transition: transform 0.3s cubic-bezier(0.2, 0.7, 0.3, 1); }
   .boot__lid { transition: transform 0.45s cubic-bezier(0.2, 0.8, 0.2, 1); }
-  .boot__shade { transition: opacity 0.45s; }
-  .screw__head { transition: transform 0.5s cubic-bezier(0.3, 0.7, 0.2, 1) var(--wait, 0s); }
-  .screw__ring { transition: opacity 0.25s var(--wait, 0s); }
+  .boot__shade { transition: opacity 0.45s, transform 0.45s; }
+  /* --wait: js/site.js lets the screws that it tightens itself follow one another */
+  .screw__lift { transition: transform 0.45s cubic-bezier(0.3, 0.7, 0.2, 1) var(--wait, 0s); }
+  .screw__lift::before { transition: opacity 0.3s var(--wait, 0s); }
+  .screw__slot { transition: transform 0.5s cubic-bezier(0.3, 0.7, 0.2, 1) var(--wait, 0s); }
+  .screw__ring { transition: opacity 0.25s var(--wait, 0s), transform 0.25s var(--wait, 0s); animation: boot-ring 16s linear infinite; }
+  .screw[aria-pressed="true"] .screw__ring { animation: none; }
+  /* --power-wait: the light of the laptop comes on when the last screw has stopped turning */
+  .boot__glow, .boot__led, .intro .boot::before { transition: opacity 0.5s ease var(--power-wait, 0s); }
+  .boot--tight .boot__shine::after { transition: transform 0.75s ease-out var(--power-wait, 0s); }
   /* the bar runs while the 3D view loads: a loading indicator, it stops when the view is ready */
   .boot__bar::after { animation: boot-bar 1.25s ease-in-out infinite; }
   .boot--ready .boot__bar::after { animation: none; transition: transform 0.3s; }
-  .boot--ready .boot__shine::after { transform: translateX(330%) skewX(-14deg); transition: transform 0.75s ease-out 0.2s; }
 }
+@keyframes boot-in { from { opacity: 0; transform: translateY(18px) scale(0.96); } }
+@keyframes boot-float {
+  25% { transform: translateY(-4px) rotate(-0.3deg); }
+  75% { transform: translateY(4px) rotate(0.3deg); }
+}
+@keyframes boot-ring { to { transform: rotate(360deg); } }
 @keyframes boot-bar { from { transform: translateX(-40%) scaleX(0.35); } to { transform: translateX(105%) scaleX(0.35); } }
 
 /* ---- small screens ---- */

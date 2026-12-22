@@ -16,6 +16,7 @@ Each language has its own pages: Indonesian in the root folder, English in `en/`
   python -X utf8 tools/build.py
   ```
 
+- `tools/boot_art.py`: the drawings of the loading screen. `tools/build.py` reads them.
 - `js/site.js`: language links, open/closed status (Asia/Jakarta time), chapter list, light version, loading screen, loading of the 3D view, the strip of TikTok videos and its player.
 - `js/laptop.js`: the 3D scene (three.js 0.170 from the jsDelivr CDN, no build step).
 - `css/site.css`: all styles.
@@ -45,7 +46,8 @@ GitHub Pages serves the site from the `main` branch, root folder. All links are 
 
 ## Loading screen
 
-- A fresh visit to a home page starts with a loading screen: a laptop cover with 8 screws, which the visitor can tighten while the 3D view loads. When the 3D view is ready, the screws that are still loose turn tight by themselves and the loading screen opens to the page.
+- A fresh visit to a home page starts with a loading screen: the underside of a laptop on the repair mat, with 8 screws that the visitor can tighten while the 3D view loads. When the 3D view is ready, the screws that are still loose turn tight by themselves, the light of the laptop comes on, and the loading screen opens to the page. That takes about 1.2 seconds with 8 loose screws.
+- Look: the mat, the laptop, the screw and the screwdriver handle are drawings in `tools/boot_art.py`; the build puts them into the three home pages. The stylesheet tips the picture back in perspective. A screw that the visitor tightens gets the screwdriver handle, a ring and sparks. When all 8 screws are tight, a light at the front edge of the laptop and a glow in the two brand colours under the laptop come on. On a PC the picture leans a little toward the mouse. The styles are under "loading screen" in `css/site.css`, the behaviour under "loading screen" in `js/site.js`.
 - The loading screen is not shown for a link to a chapter (`#...`), for a visitor who comes from another page of this site, with data saver or a 2G connection (the light version comes at once), for search engine robots, and on the service pages.
 - A visitor who does not touch the loading screen gets the light version after 5 seconds on a phone or tablet, and after 15 seconds on a PC. While the visitor tightens screws, the loading screen stays, and the light version comes 5 seconds after the last tap at the earliest. "Lewati ke versi ringan" goes to the light version at once.
 - To see it again, add `?intro` to the address. `?intro=stay` also keeps it open until all 8 screws are tight, which helps to try the screws on a fast connection.

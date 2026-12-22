@@ -13,6 +13,8 @@ from html import escape
 from urllib.parse import quote
 from pathlib import Path
 
+import boot_art
+
 ROOT = Path(__file__).resolve().parent.parent
 SITE = json.loads((ROOT / 'content' / 'site.json').read_text(encoding='utf8'))
 SERVICES = SITE['services']
@@ -322,73 +324,42 @@ def contact_buttons():
 
 
 # ---------------- loading screen (home page) ----------------
-# A laptop cover seen from above, on the blue repair mat. The drawing is 640 x 420 units.
+# A laptop base seen from above, on the blue repair mat; the drawings are in tools/boot_art.py.
 # The visitor tightens the 8 screws while the 3D view loads (see "loading screen" in js/site.js).
-SCREWS = [(84, 74), (320, 66), (556, 74), (80, 210), (560, 210), (84, 346), (320, 354), (556, 346)]
+def _screw(i, x, y):
+    """One screw: the hole, the orange "still loose" ring, and the head with its slot.
 
+    --turn is the angle at which the slot comes to rest, so the 8 slots do not all point the same way.
+    """
+    label = escape(raw('boot.screw').replace('{n}', str(i)))
 
-def _slots(x0, n):
-    return ''.join(f'<rect x="{x0 + i * 11}" y="120" width="5" height="26" rx="2.5"/>' for i in range(n))
+    def part(name):
+        return f'<svg class="screw__{name}" viewBox="0 0 100 100" aria-hidden="true">{boot_art.use(name)}</svg>'
 
-
-def _dots(x0, y0, cols, rows):
-    return ''.join(f'<circle cx="{x0 + col * 8}" cy="{y0 + row * 8}" r="1.9"/>' for row in range(rows) for col in range(cols))
-
-
-def _grid():
-    return (''.join(f'<path d="M{x} 0V420"/>' for x in range(40, 640, 40))
-            + ''.join(f'<path d="M0 {y}H640"/>' for y in range(30, 420, 40)))
-
-
-def _grooves():
-    return ''.join(f'<path d="M50 14v15" transform="rotate({i * 60} 50 50)"/>' for i in range(6))
-
-
-BOOT_MAT = ('<rect width="640" height="420" rx="20" fill="#1c3373"/>'
-            f'<g stroke="#fff" stroke-opacity=".07">{_grid()}</g>'
-            '<rect x="1" y="1" width="638" height="418" rx="19" fill="none" stroke="#6f8ae0" stroke-opacity=".45" stroke-width="2"/>'
-            '<rect class="boot__shade" x="52" y="46" width="552" height="352" rx="28" fill="#050916"/>')
-BOOT_COVER = ('<rect x="44" y="34" width="552" height="352" rx="26" fill="#171a21" stroke="#3d4352" stroke-width="2"/>'
-              '<rect x="53" y="43" width="534" height="334" rx="19" fill="none" stroke="#fff" stroke-opacity=".05" stroke-width="1.5"/>'
-              '<rect x="150" y="97" width="340" height="9" rx="4.5" fill="#0b0d12"/>'
-              f'<g fill="#090b0f">{_slots(134, 14)}{_slots(352, 14)}</g>'
-              '<rect x="236" y="174" width="168" height="112" rx="10" fill="#1c2029" stroke="#2e3340" stroke-width="1.5"/>'
-              '<path d="M306 286h28" stroke="#0b0d12" stroke-width="5" stroke-linecap="round"/>'
-              '<g stroke="#363c4a" stroke-width="3" stroke-linecap="round"><path d="M258 204h72"/><path d="M258 218h124"/><path d="M258 232h96"/></g>'
-              '<rect x="258" y="248" width="22" height="22" rx="4" fill="#3559c9"/><rect x="286" y="248" width="22" height="22" rx="4" fill="#f48c1b"/>'
-              f'<g fill="#090b0f">{_dots(120, 252, 9, 5)}{_dots(456, 252, 9, 5)}</g>'
-              '<rect x="110" y="316" width="104" height="10" rx="5" fill="#0b0d12"/><rect x="426" y="316" width="104" height="10" rx="5" fill="#0b0d12"/>')
-# the hole of one screw with its orange "still loose" ring, and the screw head; each drawing is 100 x 100 units
-BOOT_SEAT = ('<circle class="screw__ring" cx="50" cy="50" r="28" fill="none" stroke="#f48c1b" stroke-width="2.6" stroke-dasharray="5.2 5.2"/>'
-             '<circle cx="50" cy="50" r="22" fill="#06070a"/><circle cx="50" cy="50" r="22" fill="none" stroke="#2e3340" stroke-width="2"/>'
-             '<circle cx="47" cy="55" r="19" opacity=".5"/>')
-BOOT_HEAD = ('<circle cx="50" cy="50" r="19" fill="#c5cbd8"/><circle cx="50" cy="50" r="19" fill="none" stroke="#687083" stroke-width="2.6"/>'
-             '<circle cx="50" cy="50" r="13.5" fill="none" stroke="#eef1f6" stroke-width="1.4" opacity=".75"/>'
-             '<path d="M50 38.5v23M38.5 50h23" stroke="#272c37" stroke-width="5.6" stroke-linecap="round"/>')
-# the handle of a screwdriver, seen from above
-BOOT_DRIVER = ('<circle cx="50" cy="50" r="38" fill="#f48c1b"/><circle cx="50" cy="50" r="38" fill="none" stroke="#b9630c" stroke-width="3"/>'
-               f'<g stroke="#b9630c" stroke-width="7" stroke-linecap="round">{_grooves()}</g>'
-               '<circle cx="50" cy="50" r="15" fill="#ffd08a"/><circle cx="50" cy="50" r="15" fill="none" stroke="#b9630c" stroke-width="2"/>'
-               '<circle cx="50" cy="42" r="3.4" fill="#3559c9"/>')
+    return (f'          <button type="button" class="screw" data-screw aria-pressed="false" aria-label="{label}"'
+            f' style="--x:{x / 6.4:.2f}%;--y:{y / 4.2:.2f}%;--turn:{(i * 47) % 90}deg">'
+            f'{part("seat")}{part("ring")}<span class="screw__lift">{part("head")}{part("slot")}</span></button>')
 
 
 def boot():
-    screws = '\n'.join(
-        f'''        <button type="button" class="screw" data-screw aria-pressed="false" aria-label="{escape(raw('boot.screw').replace('{n}', str(i)))}" style="--x:{x / 6.4:.2f}%;--y:{y / 4.2:.2f}%">
-          <svg viewBox="0 0 100 100" aria-hidden="true">{BOOT_SEAT}</svg>
-          <svg class="screw__head" viewBox="0 0 100 100" aria-hidden="true">{BOOT_HEAD}</svg>
-        </button>''' for i, (x, y) in enumerate(SCREWS, 1))
+    screws = '\n'.join(_screw(i, x, y) for i, (x, y) in enumerate(boot_art.SCREWS, 1))
     return f'''<div class="boot" data-boot data-nosnippet role="dialog" aria-modal="true" aria-label="{t('boot.label')}" tabindex="-1">
+  <svg class="boot__defs" width="0" height="0" aria-hidden="true" focusable="false"><defs>{boot_art.DEFS}</defs></svg>
   <div class="boot__inner">
     <p class="boot__brand"><img src="{A}assets/logic-mark.svg" alt="" width="30" height="31"><span>Logic Computer</span></p>
     <p class="boot__title">{t('boot.title')}</p>
     <div class="boot__bench">
-      <svg class="boot__mat" viewBox="0 0 640 420" aria-hidden="true">{BOOT_MAT}</svg>
-      <div class="boot__lid">
-        <svg class="boot__cover" viewBox="0 0 640 420" aria-hidden="true">{BOOT_COVER}</svg>
-        <span class="boot__shine" aria-hidden="true"></span>
+      <div class="boot__tilt" data-boot-tilt>
+        <svg class="boot__mat" viewBox="0 0 640 420" aria-hidden="true">{boot_art.MAT}</svg>
+        <span class="boot__glow" aria-hidden="true"></span>
+        <span class="boot__shade" aria-hidden="true"></span>
+        <div class="boot__lid" data-boot-lid>
+          <svg class="boot__cover" viewBox="0 0 640 420" aria-hidden="true">{boot_art.COVER}</svg>
+          <span class="boot__led" aria-hidden="true"></span>
+          <span class="boot__shine" aria-hidden="true"></span>
 {screws}
-        <span class="boot__driver" data-boot-driver aria-hidden="true"><svg viewBox="0 0 100 100">{BOOT_DRIVER}</svg></span>
+          <span class="boot__driver" data-boot-driver aria-hidden="true"><svg viewBox="0 0 100 100">{boot_art.DRIVER}</svg></span>
+        </div>
       </div>
     </div>
     <p class="boot__count" data-boot-count aria-live="polite"></p>
