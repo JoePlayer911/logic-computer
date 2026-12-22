@@ -35,6 +35,8 @@ GitHub Pages serves the site from the `main` branch, root folder. All links are 
 
 - Light version: if the 3D view is not ready after 5 seconds (or the browser asks to save data), the page switches to a plain layout. The 3D view keeps loading, and a bar offers "Ganti ke website lengkap" when it is ready.
 
+- Look of the 3D view: reflections come from a small studio scene in the brand colours (built in code, no image file). On PC the picture also gets two coloured rim lights, a light beam with dust, light from the laptop screen, bloom, a vignette and fine grain (three.js add-ons, loaded from the CDN after the first picture). Phones and tablets skip those and keep the fast path.
+- Open a page with `?fps` in the address to see the drawing speed and which quality steps are active.
 - The 3D view needs WebGL 2. Without it, the text, the service list and the contact details still work.
 - With "reduce motion" switched on in the system settings, the 3D view jumps between steps instead of animating.
 - The heat colours in the thermal step are an illustration, not a measurement.

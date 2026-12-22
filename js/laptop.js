@@ -3,7 +3,6 @@
    Story mode (home page): the scroll position drives the repair steps.
    Single mode (service pages): a Before / After toggle drives one repair. */
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 const DEG = Math.PI / 180;
@@ -142,6 +141,7 @@ uniform float uHeat;
 uniform float uGain;
 uniform vec3 uHot;
 uniform float uHotAmt;
+uniform float uLinear;
 varying vec3 vN;
 varying vec3 vW;
 vec3 ironbow(float t) {
@@ -160,8 +160,131 @@ void main() {
   float rim = 1.0 - abs(dot(normalize(vN), normalize(cameraPosition - vW)));
   h += rim * 0.05;
   h += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * 0.02;
-  gl_FragColor = vec4(ironbow(h), 1.0);
+  vec3 col = ironbow(h);
+  if (uLinear > 0.5) col = pow(col, vec3(2.2)) * 1.5; // the output pass tone-maps and converts to sRGB
+  gl_FragColor = vec4(col, 1.0);
 }`;
+
+/* ---------------- look: beam, dust, colour grade, reflections ---------------- */
+const BEAM_VERT = /* glsl */`
+uniform float uLen;
+varying vec3 vN;
+varying vec3 vV;
+varying float vH;
+void main() {
+  vH = position.z / uLen;
+  vec4 mv = modelViewMatrix * vec4(position, 1.0);
+  vN = normalMatrix * normal;
+  vV = -mv.xyz;
+  gl_Position = projectionMatrix * mv;
+}`;
+const BEAM_FRAG = /* glsl */`
+uniform vec3 uColor;
+uniform float uPower;
+varying vec3 vN;
+varying vec3 vV;
+varying float vH;
+void main() {
+  float facing = abs(dot(normalize(vN), normalize(vV)));
+  float a = pow(facing, 2.0) * (1.0 - vH) * smoothstep(0.0, 0.1, vH) * uPower;
+  gl_FragColor = vec4(uColor, a);
+}`;
+const DUST_VERT = /* glsl */`
+attribute float aSeed;
+uniform float uTime;
+uniform float uScale;
+uniform vec3 uLampPos;
+uniform vec3 uLampDir;
+varying float vA;
+void main() {
+  vec3 p = position;
+  p.x += sin(uTime * 0.11 + aSeed * 31.0) * 0.25;
+  p.y += sin(uTime * 0.07 + aSeed * 17.0) * 0.2;
+  p.z += cos(uTime * 0.09 + aSeed * 23.0) * 0.25;
+  vec4 w = modelMatrix * vec4(p, 1.0);
+  float c = dot(normalize(w.xyz - uLampPos), uLampDir);
+  vA = smoothstep(0.86, 0.97, c) * (0.45 + 0.55 * sin(uTime * 0.6 + aSeed * 90.0));
+  vec4 mv = viewMatrix * w;
+  gl_PointSize = (0.012 + 0.02 * fract(aSeed * 7.3)) * uScale / -mv.z;
+  gl_Position = projectionMatrix * mv;
+}`;
+const DUST_FRAG = /* glsl */`
+uniform vec3 uColor;
+uniform float uPower;
+varying float vA;
+void main() {
+  float d = length(gl_PointCoord - 0.5);
+  float a = (1.0 - smoothstep(0.0, 0.5, d)) * max(vA, 0.0) * uPower;
+  gl_FragColor = vec4(uColor, a);
+}`;
+const GRADE_SHADER = {
+  uniforms: { tDiffuse: { value: null } },
+  vertexShader: /* glsl */`
+varying vec2 vUv;
+void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+  fragmentShader: /* glsl */`
+uniform sampler2D tDiffuse;
+varying vec2 vUv;
+void main() {
+  vec2 c = vUv - 0.5;
+  float d = dot(c, c);
+  vec2 off = c * d * 0.008;                       // slight colour fringing toward the corners
+  vec3 col = vec3(texture2D(tDiffuse, vUv + off).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv - off).b);
+  col *= mix(1.0, 0.6, smoothstep(0.08, 0.62, d)); // vignette
+  float n = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
+  col = max(col * (1.0 + (n - 0.5) * 0.07) + (n - 0.5) * 0.0008, 0.0); // fine grain
+  gl_FragColor = vec4(col, 1.0);
+}`
+};
+
+/* Reflection map: a dark studio with one warm softbox and two strips in the brand colours. */
+function studioEnvironment(renderer) {
+  const env = new THREE.Scene();
+  env.background = new THREE.Color(0x030305);
+  const geo = new THREE.BoxGeometry(1, 1, 1);
+  const panel = (hex, power, pos, scale) => {
+    const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: new THREE.Color(hex).multiplyScalar(power) }));
+    m.position.set(...pos);
+    m.scale.set(...scale);
+    env.add(m);
+  };
+  panel(0xffe2c2, 9, [-2, 9, 3], [7, 0.2, 4]);
+  panel(0x4f7dff, 7, [-9, 3, -6], [0.3, 6, 3]);
+  panel(0xff8a2a, 6, [9, 2.5, -5], [0.3, 5, 2.5]);
+  panel(0x8fa6d8, 1.2, [0, 3, 11], [10, 4, 0.3]);
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const tex = pmrem.fromScene(env, 0.03).texture;
+  pmrem.dispose();
+  return tex;
+}
+
+function brushedTexture(low) {
+  const c = document.createElement('canvas');
+  c.width = 64; c.height = 256;
+  const g = c.getContext('2d');
+  const rand = mulberry32(11);
+  for (let y = 0; y < 256; y++) {
+    const v = Math.round(150 + rand() * 105);
+    g.fillStyle = `rgb(${v},${v},${v})`;
+    g.fillRect(0, y, 64, 1);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = low ? 1 : 8;
+  return tex;
+}
+
+function softShadowTexture() {
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 256;
+  const g = c.getContext('2d');
+  g.shadowColor = 'rgba(0,0,0,0.9)';
+  g.shadowBlur = 34;
+  g.shadowOffsetX = 512; // draw the shape off-canvas, keep only its blurred shadow
+  g.fillStyle = '#000';
+  g.fillRect(52 - 512, 52, 152, 152);
+  return new THREE.CanvasTexture(c);
+}
 
 /* ---------------- canvas textures ---------------- */
 function mulberry32(seed) {
@@ -281,7 +404,7 @@ function buildScene(ctx) {
     if (o.rot) mesh.rotation.set(...o.rot);
     parent.add(mesh);
     const thermal = new THREE.ShaderMaterial({
-      uniforms: { uHeat: { value: heat }, uGain: ctx.hot.uGain, uHot: ctx.hot.uHot, uHotAmt: ctx.hot.uHotAmt },
+      uniforms: { uHeat: { value: heat }, uGain: ctx.hot.uGain, uHot: ctx.hot.uHot, uHotAmt: ctx.hot.uHotAmt, uLinear: ctx.hot.uLinear },
       vertexShader: THERMAL_VERT,
       fragmentShader: THERMAL_FRAG
     });
@@ -290,7 +413,7 @@ function buildScene(ctx) {
   }
 
   // desk and mat
-  const desk = add(scene, new THREE.PlaneGeometry(60, 60), std({ color: 0x15110e, roughness: 0.9 }), 0.03, { rot: [-Math.PI / 2, 0, 0], cast: false });
+  const desk = add(scene, new THREE.PlaneGeometry(60, 60), std({ color: 0x0f0d0c, roughness: 0.58 }), 0.03, { rot: [-Math.PI / 2, 0, 0], cast: false });
   desk.position.y = -0.004;
   const matCanvas = document.createElement('canvas');
   const matW = ctx.low ? 1024 : 2048;
@@ -311,7 +434,28 @@ function buildScene(ctx) {
   laptop.position.y = -0.108;
   pivot.add(laptop);
 
-  const shell = () => withLens(std({ color: 0x2b2e35, metalness: 0.65, roughness: 0.36 }));
+  // parts that are only for looks (glow, soft shadows, light beam); hidden in the thermal view
+  const fx = [];
+  ctx.fx = fx;
+  function addFx(parent, obj, o = {}) {
+    if (o.pos) obj.position.set(...o.pos);
+    if (o.rot) obj.rotation.set(...o.rot);
+    parent.add(obj);
+    fx.push(obj);
+    return obj;
+  }
+  const shadowTex = softShadowTexture();
+  const contact = (w, d) => new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshBasicMaterial({
+    map: shadowTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2
+  }));
+  const laptopShadow = addFx(scene, contact(5.2, 3.7), { pos: [0, 0.003, 0], rot: [-Math.PI / 2, 0, 0] });
+
+  const brushed = brushedTexture(ctx.low);
+  const shell = () => withLens(std({ color: 0x2a2d34, metalness: 0.85, roughness: 0.46, roughnessMap: brushed }));
+  // the lid: blue anodised aluminium in the brand colour, with a thin clear coat
+  const lidShell = withLens(new THREE.MeshPhysicalMaterial({
+    color: 0x24409c, metalness: 0.9, roughness: 0.34, roughnessMap: brushed, clearcoat: 0.35, clearcoatRoughness: 0.25
+  }));
   const deck = add(laptop, new RoundedBoxGeometry(3.2, 0.12, 2.2, 3, 0.035), shell(), 0.18, { pos: [0, 0.11, 0] });
   const cover = add(laptop, new RoundedBoxGeometry(3.2, 0.08, 2.2, 3, 0.03), shell(), 0.2, { pos: [0, 0.01, 0] });
   const footMat = std({ color: 0x0c0c0e, roughness: 0.95 });
@@ -333,7 +477,7 @@ function buildScene(ctx) {
       x += w * U;
     });
   });
-  const keyMat = withLens(std({ color: 0xffffff, roughness: 0.55 }));
+  const keyMat = withLens(std({ color: 0xffffff, roughness: 0.5 }));
   const keyMesh = add(laptop, new THREE.BoxGeometry(1, 1, 1), keyMat, 0.15, { instanced: keys.length });
   keys.forEach((k, i) => keyMesh.setColorAt(i, KEY_DARK));
   const missingIdx = new Set(MISSING_KEYS.map((c) => keys.findIndex((k) => k.code === c)));
@@ -351,7 +495,57 @@ function buildScene(ctx) {
     keyMesh.instanceColor.needsUpdate = true;
   };
   ctx.updateKeys(0);
+  // key legends, lit from below, and the brand-coloured glow that shows between the keys
+  const kbW = 15 * U, kbD = 5 * U, kbZ = -0.78 + 2 * U;
+  const legendCanvas = document.createElement('canvas');
+  legendCanvas.width = ctx.low ? 1024 : 2048;
+  legendCanvas.height = Math.round(legendCanvas.width * kbD / kbW);
+  const legendTex = new THREE.CanvasTexture(legendCanvas);
+  legendTex.colorSpace = THREE.SRGBColorSpace;
+  legendTex.anisotropy = ctx.low ? 1 : 4;
+  ctx.drawLegends = (hideMissing) => {
+    const g = legendCanvas.getContext('2d');
+    const W = legendCanvas.width, H = legendCanvas.height, px = W / kbW;
+    g.clearRect(0, 0, W, H);
+    g.fillStyle = '#fff';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    keys.forEach((k, i) => {
+      if (hideMissing && missingIdx.has(i)) return;
+      const long = k.label.length > 1 && !/^[\u2190-\u2193]$/.test(k.label);
+      g.font = `600 ${Math.round(px * (long ? 0.036 : 0.062))}px ${FONT}`;
+      g.fillText(k.label, (k.x + kbW / 2) * px, (k.z - (kbZ - kbD / 2)) * px);
+    });
+    legendTex.needsUpdate = true;
+  };
+  ctx.drawLegends(false);
+  const legendMat = withLens(new THREE.MeshBasicMaterial({
+    map: legendTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
+    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2
+  }));
+  addFx(laptop, new THREE.Mesh(new THREE.PlaneGeometry(kbW, kbD), legendMat), { pos: [0, 0.1757, kbZ], rot: [-Math.PI / 2, 0, 0] });
+  const glowCanvas = document.createElement('canvas');
+  glowCanvas.width = 64; glowCanvas.height = 4;
+  const gg = glowCanvas.getContext('2d');
+  const grad = gg.createLinearGradient(0, 0, 64, 0);
+  grad.addColorStop(0, '#3559c9'); grad.addColorStop(0.55, '#5f7fe6'); grad.addColorStop(1, '#f48c1b');
+  gg.fillStyle = grad; gg.fillRect(0, 0, 64, 4);
+  const glowTex = new THREE.CanvasTexture(glowCanvas);
+  glowTex.colorSpace = THREE.SRGBColorSpace;
+  const glowMat = withLens(new THREE.MeshBasicMaterial({
+    map: glowTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
+    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2
+  }));
+  addFx(laptop, new THREE.Mesh(new THREE.PlaneGeometry(kbW + 0.03, kbD + 0.03), glowMat), { pos: [0, 0.1704, kbZ], rot: [-Math.PI / 2, 0, 0] });
   add(laptop, new THREE.BoxGeometry(1.05, 0.004, 0.62), withLens(std({ color: 0x24272d, metalness: 0.4, roughness: 0.3 })), 0.16, { pos: [0, 0.171, 0.5] });
+
+  // ports on the right side (where the port blocks sit inside) and the power light on the front edge
+  const holeMat = std({ color: 0x050506, roughness: 0.6 });
+  [-0.62, -0.12].forEach((z) => add(laptop, new THREE.BoxGeometry(0.006, 0.032, 0.16), holeMat, 0.25, { pos: [1.6, 0.105, z], cast: false }));
+  add(laptop, new THREE.BoxGeometry(0.006, 0.02, 0.07), holeMat, 0.25, { pos: [1.6, 0.105, 0.25], cast: false });
+  add(laptop, new THREE.BoxGeometry(0.006, 0.026, 0.11), holeMat, 0.25, { pos: [-1.6, 0.105, -0.7], cast: false });
+  const powerMat = new THREE.MeshBasicMaterial({ color: 0xbfd0ff });
+  addFx(laptop, new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.008, 0.004), powerMat), { pos: [-1.25, 0.12, 1.1] });
 
   // hinges
   const hingeMat = std({ color: 0x1b1d22, metalness: 0.8, roughness: 0.4 });
@@ -363,13 +557,17 @@ function buildScene(ctx) {
   const lid = new THREE.Group();
   lid.position.set(0, 0.176, -1.05);
   laptop.add(lid);
-  add(lid, new RoundedBoxGeometry(3.2, 0.07, 2.1, 3, 0.03), shell(), 0.16, { pos: [0, 0.035, 1.05] });
+  add(lid, new RoundedBoxGeometry(3.2, 0.07, 2.1, 3, 0.03), lidShell, 0.16, { pos: [0, 0.035, 1.05] });
+  add(lid, new THREE.PlaneGeometry(3.12, 2.02), withLens(std({ color: 0x050506, roughness: 0.25, metalness: 0.2 })), 0.2,
+    { pos: [0, -0.001, 1.05], rot: [Math.PI / 2, 0, 0], cast: false });
+  add(lid, new THREE.CircleGeometry(0.016, 20), withLens(std({ color: 0x0b1024, roughness: 0.1, metalness: 0.6 })), 0.2,
+    { pos: [0, -0.0016, 2.0], rot: [Math.PI / 2, 0, 0], cast: false });
   const screenCanvas = document.createElement('canvas');
   screenCanvas.width = ctx.low ? 512 : 1024; screenCanvas.height = ctx.low ? 320 : 640;
   const screenTex = new THREE.CanvasTexture(screenCanvas);
   screenTex.colorSpace = THREE.SRGBColorSpace;
-  add(lid, new THREE.PlaneGeometry(2.86, 1.79), withLens(new THREE.MeshBasicMaterial({ map: screenTex, toneMapped: false })), 0.3,
-    { pos: [0, -0.002, 1.05], rot: [Math.PI / 2, 0, 0], cast: false });
+  const screenMat = withLens(new THREE.MeshBasicMaterial({ map: screenTex, toneMapped: false }));
+  add(lid, new THREE.PlaneGeometry(2.86, 1.79), screenMat, 0.3, { pos: [0, -0.002, 1.05], rot: [Math.PI / 2, 0, 0], cast: false });
   ctx.screen = { canvas: screenCanvas, tex: screenTex };
   const logoTex = new THREE.TextureLoader().load(new URL('../assets/logic-mark.svg', import.meta.url).href, () => ctx.invalidate());
   logoTex.colorSpace = THREE.SRGBColorSpace;
@@ -507,7 +705,7 @@ function buildScene(ctx) {
   });
   q0.identity();
   const maxD = Math.max(...segs.map((g) => g.d0 + g.len));
-  const dim = new THREE.Color(0x4a3424), lit = new THREE.Color(0xffb35c), c3 = new THREE.Color();
+  const dim = new THREE.Color(0x4a3424), lit = new THREE.Color(0xffb35c).multiplyScalar(2.2), c3 = new THREE.Color();
   ctx.updateTraces = (flow, time, animate) => {
     segs.forEach((g, i) => {
       let k = clamp(flow * (maxD + 0.4) * 1.0 - g.d0 * 1.0);
@@ -547,7 +745,44 @@ function buildScene(ctx) {
   mouse.add(mouseShell);
   add(mouseShell, new THREE.SphereGeometry(1, 40, 20, 0, Math.PI * 2, 0, Math.PI / 2), graphite, 0.12).scale.set(0.3, 0.19, 0.5);
 
-  Object.assign(ctx.parts, { mouseShell, oldSwitch, newSwitch, pivot, laptop, lid, cover, screws, cooler, blades, ram, ssd, pasteMat, keyMesh, keys, keyState, deck });
+  const ringMat = new THREE.MeshBasicMaterial({ color: 0x4f7dff });
+  addFx(mouse, new THREE.Mesh(new THREE.TorusGeometry(1, 0.02, 8, 72), ringMat), { pos: [0, 0.012, 0], rot: [Math.PI / 2, 0, 0] }).scale.set(0.303, 0.503, 0.4);
+  addFx(scene, contact(1.1, 1.5), { pos: [2.3, 0.003, 0.8], rot: [-Math.PI / 2, -0.3, 0] }).rotation.order = 'YXZ';
+
+  // light beam and dust under the lamp (PC only)
+  let beam = null, dust = null;
+  if (!ctx.low) {
+    const LEN = 7.6;
+    const cone = new THREE.ConeGeometry(LEN * Math.tan(0.5), LEN, 48, 1, true);
+    cone.translate(0, -LEN / 2, 0);
+    cone.rotateX(-Math.PI / 2);
+    beam = addFx(scene, new THREE.Mesh(cone, new THREE.ShaderMaterial({
+      uniforms: { uColor: { value: new THREE.Color(0xffc98f) }, uPower: { value: 0 }, uLen: { value: LEN } },
+      vertexShader: BEAM_VERT, fragmentShader: BEAM_FRAG,
+      transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
+    })));
+    beam.frustumCulled = false;
+    const N = 320, pos = new Float32Array(N * 3), seed = new Float32Array(N);
+    const r2 = mulberry32(5);
+    for (let i = 0; i < N; i++) {
+      pos[i * 3] = -3.2 + r2() * 6.4; pos[i * 3 + 1] = 0.15 + r2() * 3.6; pos[i * 3 + 2] = -2.6 + r2() * 5.2;
+      seed[i] = r2();
+    }
+    const dg = new THREE.BufferGeometry();
+    dg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    dg.setAttribute('aSeed', new THREE.BufferAttribute(seed, 1));
+    dust = addFx(scene, new THREE.Points(dg, new THREE.ShaderMaterial({
+      uniforms: {
+        uColor: { value: new THREE.Color(0xffd9b0) }, uPower: { value: 0 }, uTime: { value: 0 }, uScale: { value: 500 },
+        uLampPos: { value: new THREE.Vector3() }, uLampDir: { value: new THREE.Vector3(0, -1, 0) }
+      },
+      vertexShader: DUST_VERT, fragmentShader: DUST_FRAG,
+      transparent: true, blending: THREE.AdditiveBlending, depthWrite: false
+    })));
+    dust.frustumCulled = false;
+  }
+
+  Object.assign(ctx.parts, { screenMat, legendMat, glowMat, powerMat, ringMat, laptopShadow, beam, dust, mouseShell, oldSwitch, newSwitch, pivot, laptop, lid, cover, screws, cooler, blades, ram, ssd, pasteMat, keyMesh, keys, keyState, deck });
 }
 
 /* ---------------- screen drawing ---------------- */
@@ -653,7 +888,7 @@ export function mount(stage, site) {
   let pixelRatio = touch ? 1 : Math.min(dpr, small ? 1.5 : 1.75);
   renderer.setPixelRatio(pixelRatio);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.05;
+  renderer.toneMappingExposure = 1.0;
   renderer.shadowMap.enabled = !touch; // shadows double the drawing work; phones go without
   renderer.shadowMap.type = touch ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
 
@@ -662,25 +897,40 @@ export function mount(stage, site) {
   const THERMAL_BG = new THREE.Color(0x05020f);
   scene.background = BG;
   scene.fog = new THREE.Fog(0x07080b, 10, 24);
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-  scene.environmentIntensity = 0.35;
+  scene.environment = studioEnvironment(renderer);
+  scene.environmentIntensity = 0.55;
 
   const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 80);
-  const lamp = new THREE.SpotLight(0xffe0b5, 90, 0, 0.55, 0.65, 2);
+  const LAMP_POWER = touch ? 95 : 130;
+  const lamp = new THREE.SpotLight(0xffd2a1, LAMP_POWER, 0, 0.5, 0.9, 2);
   lamp.position.set(-2.4, 5.6, 2.6);
   lamp.castShadow = !touch;
   lamp.shadow.mapSize.set(touch ? 512 : small ? 1024 : 2048, touch ? 512 : small ? 1024 : 2048);
   lamp.shadow.bias = -0.0004;
   lamp.shadow.normalBias = 0.02;
   scene.add(lamp, lamp.target);
-  const rim = new THREE.DirectionalLight(0x6d8cff, 1.4);
-  rim.position.set(3, 2.5, -4);
-  scene.add(rim, new THREE.HemisphereLight(0x8899cc, 0x120c08, 0.3));
+  // rim lights in the brand colours, from behind. Phones get one cheap light instead of two spots.
+  const rims = [];
+  if (touch) {
+    const rim = new THREE.DirectionalLight(0x6d8cff, 1.5);
+    rim.position.set(3, 2.5, -4);
+    scene.add(rim);
+    rims.push([rim, 1.5]);
+  } else {
+    const blue = new THREE.SpotLight(0x4f7dff, 70, 0, 0.6, 0.85, 2);
+    blue.position.set(-4.2, 2.6, -5);
+    const orange = new THREE.SpotLight(0xff8a2a, 55, 0, 0.6, 0.85, 2);
+    orange.position.set(4.6, 2.2, -4.4);
+    [blue, orange].forEach((l) => { l.target.position.set(0, 0.3, 0); scene.add(l, l.target); });
+    rims.push([blue, 70], [orange, 55]);
+  }
+  scene.add(new THREE.HemisphereLight(0x8899cc, 0x120c08, 0.2));
+  let screenLight = null; // added with the post-processing (PC only)
+  let composer = null, bloom = null, sceneRT = null;
 
   const ctx = {
     scene, thermalList: [], anchors: {}, parts: {},
-    hot: { uGain: { value: 1 }, uHot: { value: new THREE.Vector3() }, uHotAmt: { value: 0 } },
+    hot: { uGain: { value: 1 }, uHot: { value: new THREE.Vector3() }, uHotAmt: { value: 0 }, uLinear: { value: 0 } },
     invalidate: () => { dirty = true; }
   };
   ctx.low = touch;
@@ -728,6 +978,14 @@ export function mount(stage, site) {
   /* ---- sizes ---- */
   const size = { w: 1, h: 1 };
   let viewH = window.innerHeight;
+  const PIXEL_BUDGET = 3.6e6; // drawn pixels on PC; large screens get a lower pixel ratio
+  function sizeLook() {
+    if (!composer) return;
+    const pr = renderer.getPixelRatio();
+    composer.setPixelRatio(pr);
+    composer.setSize(size.w, size.h);
+    sceneRT.setSize(Math.floor(size.w * pr), Math.floor(size.h * pr));
+  }
   function resize() {
     const w = Math.max(1, stage.clientWidth), h = Math.max(1, stage.clientHeight);
     // On phones the address bar slides in and out while scrolling and changes the height a little.
@@ -736,7 +994,12 @@ export function mount(stage, site) {
     if (touch && w === size.w && Math.abs(h - size.h) < size.h * 0.2) return;
     size.w = w; size.h = h;
     viewH = window.innerHeight;
+    if (!touch) {
+      const pr = Math.min(pixelRatio, Math.max(1, Math.sqrt(PIXEL_BUDGET / (w * h))));
+      if (pr !== renderer.getPixelRatio()) renderer.setPixelRatio(pr);
+    }
     renderer.setSize(w, h, false);
+    sizeLook();
     camera.aspect = w / h;
     const portrait = h > w;
     if (mode === 'story' && w >= 900) camera.setViewOffset(w, h, -w * 0.2, 0, w, h);
@@ -931,8 +1194,9 @@ export function mount(stage, site) {
     // camera
     const fit = clamp(1.5 / camera.aspect, 1, 2.2);
     const r = s.r * fit;
-    const az = (s.az + yaw) * DEG;
-    const el = clamp(s.el + pitch, 3, 85) * DEG;
+    const drift = animate && !touch && !drag ? 1 : 0;
+    const az = (s.az + yaw + drift * Math.sin(time * 0.23) * 1.4) * DEG;
+    const el = clamp(s.el + pitch + drift * Math.sin(time * 0.17) * 0.5, 3, 85) * DEG;
     target.set(s.tx, s.ty, s.tz);
     cam.set(Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az)).multiplyScalar(r).add(target);
     camera.position.copy(cam);
@@ -948,6 +1212,37 @@ export function mount(stage, site) {
     lampAim.z += (az2 - lampAim.z) * k;
     lamp.position.set(-2.4 + lampAim.x * 1.8, 5.6, 2.6 + lampAim.z * 1.2);
     lamp.target.position.set(s.tx * 0.5, 0, s.tz * 0.5);
+
+    // lights come on at first load: the lamp flickers, then the rim lights fade in
+    const it = animate ? (performance.now() - introStart) / 1000 : 9;
+    const flick = it < 0.25 ? 0 : it < 0.33 ? 0.7 : it < 0.42 ? 0.05 : it < 0.5 ? 0.9 : it < 0.58 ? 0.25 : clamp(0.6 + (it - 0.58) * 1.2);
+    lamp.intensity = LAMP_POWER * flick;
+    const rimK = smooth(0.7, 1.9, it);
+    rims.forEach(([l, power]) => { l.intensity = power * rimK; });
+    scene.environmentIntensity = 0.12 + 0.43 * rimK;
+    if (P.beam) {
+      P.beam.position.copy(lamp.position);
+      P.beam.lookAt(lamp.target.position);
+      P.beam.material.uniforms.uPower.value = 0.085 * flick;
+      const du = P.dust.material.uniforms;
+      du.uTime.value = time;
+      du.uPower.value = 0.8 * flick;
+      du.uScale.value = size.h * renderer.getPixelRatio();
+      du.uLampPos.value.copy(lamp.position);
+      du.uLampDir.value.copy(lamp.target.position).sub(lamp.position).normalize();
+    }
+    // the screen and the keyboard switch on as the lid opens
+    const on = smooth(0.5, 0.95, s.lid) * (1 - s.flip);
+    const boost = composer ? 1.55 : 1;
+    P.screenMat.color.setScalar(0.03 + on * boost);
+    P.legendMat.color.setRGB(0.8, 0.88, 1).multiplyScalar(on * (composer ? 1.7 : 1));
+    P.glowMat.color.setScalar(on * (composer ? 0.9 : 0.6));
+    if (screenLight) screenLight.intensity = on * 3.2;
+    P.powerMat.color.setRGB(0.75, 0.82, 1).multiplyScalar(rimK * (composer ? 2.2 : 1));
+    P.ringMat.color.setRGB(0.1, 0.24, 1).multiplyScalar(rimK * (1 - s.mouseOpen) * (composer ? 2.6 : 1));
+    const hideMissing = s.missing > 0.5;
+    if (hideMissing !== legendsHidden) { legendsHidden = hideMissing; ctx.drawLegends(hideMissing); }
+    P.laptopShadow.material.opacity = 0.85 * (1 - clamp(Math.sin(Math.PI * s.flip) * 1.4));
 
     // thermal
     ctx.anchors.cpu.getWorldPosition(ctx.hot.uHot.value);
@@ -993,30 +1288,95 @@ export function mount(stage, site) {
   function swap(useThermal) {
     for (const item of ctx.thermalList) item.mesh.material = useThermal ? item.thermal : item.normal;
   }
-  function draw(s) {
+  function thermalLook(on, linear) {
+    scene.background = on ? THERMAL_BG : BG;
+    swap(on);
+    ctx.hot.uLinear.value = linear ? 1 : 0;
+    for (const o of ctx.fx) o.visible = !on;
+  }
+  // Draws the scene into `target` (null = straight to the screen). The thermal view
+  // is a second drawing limited to the left part of the picture.
+  function drawTo(target, s) {
     const th = s.thermal;
+    const bind = () => renderer.setRenderTarget(target);
+    if (target) target.scissorTest = false;
+    bind();
     if (th <= 0.005) {
       renderer.render(scene, camera);
     } else if (th >= 0.995) {
-      scene.background = THERMAL_BG; swap(true);
+      thermalLook(true, !!target);
       renderer.render(scene, camera);
-      scene.background = BG; swap(false);
+      thermalLook(false, false);
     } else {
       renderer.render(scene, camera);
-      scene.background = THERMAL_BG; swap(true);
+      thermalLook(true, !!target);
       renderer.shadowMap.autoUpdate = false;
-      renderer.setScissorTest(true);
-      renderer.setScissor(0, 0, Math.round(size.w * th), size.h);
+      if (target) {
+        target.scissor.set(0, 0, Math.round(target.width * th), target.height);
+        target.scissorTest = true;
+        bind();
+      } else {
+        renderer.setScissorTest(true);
+        renderer.setScissor(0, 0, Math.round(size.w * th), size.h);
+      }
       renderer.render(scene, camera);
-      renderer.setScissorTest(false);
+      if (target) { target.scissorTest = false; bind(); } else renderer.setScissorTest(false);
       renderer.shadowMap.autoUpdate = true;
-      scene.background = BG; swap(false);
+      thermalLook(false, false);
     }
+  }
+  function draw(s) {
+    if (composer) composer.render();
+    else drawTo(null, s);
+  }
+
+  /* Post-processing and the screen light load after the first picture, on PC only.
+     If they fail to load, the scene simply stays as it is. */
+  function loadLook() {
+    const base = 'three/addons/';
+    Promise.all([
+      import(base + 'postprocessing/EffectComposer.js'),
+      import(base + 'postprocessing/Pass.js'),
+      import(base + 'postprocessing/UnrealBloomPass.js'),
+      import(base + 'postprocessing/ShaderPass.js'),
+      import(base + 'postprocessing/OutputPass.js'),
+      import(base + 'lights/RectAreaLightUniformsLib.js')
+    ]).then(([ec, pass, ub, sp, op, ral]) => {
+      const pr = renderer.getPixelRatio();
+      // The scene is drawn into its own buffer with edge smoothing (MSAA) and a wide brightness
+      // range, then copied into the chain: bloom, colour grade, tone mapping.
+      sceneRT = new THREE.WebGLRenderTarget(Math.floor(size.w * pr), Math.floor(size.h * pr), { type: THREE.HalfFloatType, samples: 4 });
+      const copy = new pass.FullScreenQuad(new THREE.MeshBasicMaterial({ map: sceneRT.texture, depthTest: false, depthWrite: false }));
+      class StagePass extends pass.Pass {
+        constructor() { super(); this.needsSwap = false; }
+        render(r, writeBuffer, readBuffer) {
+          drawTo(sceneRT, state);
+          r.setRenderTarget(readBuffer);
+          copy.render(r);
+        }
+      }
+      const c = new ec.EffectComposer(renderer);
+      c.addPass(new StagePass());
+      bloom = new ub.UnrealBloomPass(new THREE.Vector2(size.w, size.h), 0.42, 0.75, 0.92);
+      c.addPass(bloom);
+      c.addPass(new sp.ShaderPass(GRADE_SHADER));
+      c.addPass(new op.OutputPass());
+      ral.RectAreaLightUniformsLib.init();
+      screenLight = new THREE.RectAreaLight(0x9db4ff, 0, 2.86, 1.79);
+      screenLight.position.set(0, -0.01, 1.05);
+      screenLight.rotation.x = -Math.PI / 2;
+      P.lid.add(screenLight);
+      composer = c;
+      sizeLook();
+      dirty = true;
+    }).catch((err) => { console.warn('Post-processing not loaded', err); });
   }
 
   /* ---- loop ---- */
   let dirty = true;
   let lastFlow = -1;
+  let legendsHidden = false;
+  let introStart = performance.now();
   let lastDraw = 0;
   let running = false;
   let visible = true;
@@ -1058,10 +1418,13 @@ export function mount(stage, site) {
     }
     // the tester only listens while the keyboard is on screen
     if (tester.active && mode === 'story' && Math.round(fShown) !== kbIndex) tester.stop();
-    const animating = !reduce.matches && !touch && (lensShown || (state.flip > 0.98 && (state.flow > 0.98 || state.heat > 0.5)));
-    const wanted = dirty || animating || before !== fShown;
-    if (wanted && touch && now - lastDraw < 31) {
-      dirty = true; // draw on a later frame
+    const intro = !reduce.matches && now - introStart < 2200;
+    const busy = !reduce.matches && !touch && (lensShown || (state.flip > 0.98 && (state.flow > 0.98 || state.heat > 0.5)));
+    const ambient = !reduce.matches && !touch; // dust in the beam, slow camera drift
+    const moving = dirty || busy || intro || before !== fShown;
+    const wanted = moving || ambient;
+    if (wanted && (touch || !moving) && now - lastDraw < 31) {
+      if (moving) dirty = true; // draw on a later frame
     } else if (wanted) {
       const drawDt = Math.min(0.1, (now - lastDraw) / 1000);
       lastDraw = now;
@@ -1093,21 +1456,24 @@ export function mount(stage, site) {
     const sec = (now - dbg.t0) / 1000;
     dbg.el.textContent = `${Math.round(dbg.frames / sec)} frames/s, ${Math.round(dbg.draws / sec)} drawings/s\n` +
       `${dbg.draws ? (dbg.cost / dbg.draws).toFixed(1) : '-'} ms per drawing (CPU)\n` +
-      `${renderer.info.render.calls} draw calls, ${size.w}x${size.h} at ${pixelRatio}x\n` +
-      `shadows ${lamp.castShadow ? 'on' : 'off'}, ${dbg.gpu}`;
+      `${renderer.info.render.calls} draw calls, ${size.w}x${size.h} at ${renderer.getPixelRatio().toFixed(2)}x\n` +
+      `shadows ${lamp.castShadow ? 'on' : 'off'}, bloom ${composer ? (bloom.enabled ? 'on' : 'off') : 'not loaded'}, ${dbg.gpu}`;
     dbg.frames = 0; dbg.draws = 0; dbg.cost = 0; dbg.t0 = now;
   }
-  // If frames take longer than 1/40 s on average, render fewer pixels, then drop the shadows.
+  // If frames take longer than 1/40 s on average, render fewer pixels, then drop the bloom, then the shadows.
   let slowFrames = 0, countedFrames = 0;
   function watchSpeed(dt) {
     countedFrames++;
     if (dt > 1 / 40) slowFrames++;
     if (countedFrames < 45) return;
     if (slowFrames > 30) {
-      if (pixelRatio > 1) {
-        pixelRatio = Math.max(1, pixelRatio - 0.25);
+      if (renderer.getPixelRatio() > 1) {
+        pixelRatio = Math.max(1, renderer.getPixelRatio() - 0.25);
         renderer.setPixelRatio(pixelRatio);
         renderer.setSize(size.w, size.h, false);
+        sizeLook();
+      } else if (bloom && bloom.enabled) {
+        bloom.enabled = false;
       } else if (lamp.castShadow) {
         lamp.castShadow = false;
       }
@@ -1140,4 +1506,6 @@ export function mount(stage, site) {
   setRunning(!document.hidden);
   stage.classList.add('stage--ready');
   document.dispatchEvent(new CustomEvent('logic:ready'));
+  introStart = performance.now();
+  if (!touch) loadLook();
 }
