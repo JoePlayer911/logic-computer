@@ -217,6 +217,40 @@ void main() {
   float a = (1.0 - smoothstep(0.0, 0.5, d)) * max(vA, 0.0) * uPower;
   gl_FragColor = vec4(uColor, a);
 }`;
+const SPARK_VERT = /* glsl */`
+attribute float aSeed;
+uniform float uTime;
+uniform float uScale;
+uniform float uPower;
+varying float vA;
+void main() {
+  float ph = fract(uTime * 1.7 + aSeed * 13.0);
+  float turn = aSeed * 31.4159;
+  vec3 dir = vec3(cos(turn) * 0.35, 0.5 + fract(aSeed * 7.7) * 0.9, sin(turn) * 0.35);
+  vec3 p = position + dir * ph * 0.22 - vec3(0.0, 0.32 * ph * ph, 0.0);
+  vA = (1.0 - ph) * uPower;
+  vec4 mv = modelViewMatrix * vec4(p, 1.0);
+  gl_PointSize = 0.012 * uScale / -mv.z;
+  gl_Position = projectionMatrix * mv;
+}`;
+const SPARK_FRAG = /* glsl */`
+uniform vec3 uColor;
+varying float vA;
+void main() {
+  float d = length(gl_PointCoord - 0.5);
+  gl_FragColor = vec4(uColor, (1.0 - smoothstep(0.0, 0.5, d)) * vA);
+}`;
+const SCAN_VERT = /* glsl */`
+varying vec2 vUv;
+void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
+const SCAN_FRAG = /* glsl */`
+uniform vec3 uColor;
+uniform float uPower;
+varying vec2 vUv;
+void main() {
+  float ends = smoothstep(0.0, 0.06, vUv.x) * (1.0 - smoothstep(0.94, 1.0, vUv.x));
+  gl_FragColor = vec4(uColor, pow(1.0 - vUv.y, 3.0) * ends * uPower);
+}`;
 const GRADE_SHADER = {
   uniforms: { tDiffuse: { value: null } },
   vertexShader: /* glsl */`
@@ -716,6 +750,26 @@ function buildScene(ctx) {
   };
   ctx.updateTraces(0, 0, false);
 
+  // diagnosis scan: a sheet of light that sweeps across the mainboard (PC only)
+  let scan = null, scanMat = null, scanLineMat = null;
+  if (!ctx.low) {
+    scan = new THREE.Group();
+    scanMat = new THREE.ShaderMaterial({
+      uniforms: { uColor: { value: new THREE.Color(1.0, 0.62, 0.22).multiplyScalar(1.6) }, uPower: { value: 0 } },
+      vertexShader: SCAN_VERT, fragmentShader: SCAN_FRAG,
+      transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
+    });
+    const sheet = new THREE.PlaneGeometry(1.3, 0.14);
+    sheet.rotateY(Math.PI / 2);
+    const sheetMesh = new THREE.Mesh(sheet, scanMat);
+    sheetMesh.position.set(0, 0.082, 0.325);
+    scanLineMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+    const lineMesh = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.002, 1.25), scanLineMat);
+    lineMesh.position.set(0, 0.014, 0.325);
+    scan.add(sheetMesh, lineMesh);
+    addFx(guts, scan);
+  }
+
   // mouse on the mat, front of the mouse toward -z
   const mouse = new THREE.Group();
   mouse.position.set(2.3, 0, 0.8);
@@ -744,6 +798,58 @@ function buildScene(ctx) {
   const mouseShell = new THREE.Group();
   mouse.add(mouseShell);
   add(mouseShell, new THREE.SphereGeometry(1, 40, 20, 0, Math.PI * 2, 0, Math.PI / 2), graphite, 0.12).scale.set(0.3, 0.19, 0.5);
+
+  // sparks while a switch is taken out or put in
+  const SPARKS = 48;
+  const sparkPos = new Float32Array(SPARKS * 3), sparkSeed = new Float32Array(SPARKS);
+  const r3 = mulberry32(9);
+  for (let i = 0; i < SPARKS; i++) sparkSeed[i] = r3();
+  const sparkGeo = new THREE.BufferGeometry();
+  sparkGeo.setAttribute('position', new THREE.BufferAttribute(sparkPos, 3));
+  sparkGeo.setAttribute('aSeed', new THREE.BufferAttribute(sparkSeed, 1));
+  const sparkMat = new THREE.ShaderMaterial({
+    uniforms: { uColor: { value: new THREE.Color(1.0, 0.6, 0.2).multiplyScalar(ctx.low ? 1 : 3) }, uPower: { value: 0 }, uTime: { value: 0 }, uScale: { value: 500 } },
+    vertexShader: SPARK_VERT, fragmentShader: SPARK_FRAG,
+    transparent: true, blending: THREE.AdditiveBlending, depthWrite: false
+  });
+  const sparks = addFx(mouse, new THREE.Points(sparkGeo, sparkMat), { pos: [-0.085, 0.06, -0.3] });
+  sparks.frustumCulled = false;
+
+  // tools on the mat: screwdriver, thermal paste syringe, tweezers
+  const steel = std({ color: 0xb9bec6, metalness: 1, roughness: 0.28 });
+  const rubber = std({ color: 0x111215, roughness: 0.85 });
+  const alongX = [0, 0, Math.PI / 2]; // a cylinder is built upright; this lays it along x, top end toward -x
+  const driver = new THREE.Group();
+  driver.position.set(2.6, 0.064, -0.5);
+  driver.rotation.set(0, 2.2, -0.075, 'YXZ');
+  scene.add(driver);
+  add(driver, new THREE.CylinderGeometry(0.075, 0.068, 0.5, 24), std({ color: 0xe07a12, roughness: 0.42 }), 0.05, { pos: [-0.32, 0, 0], rot: alongX });
+  [-0.46, -0.36, -0.26].forEach((x) => add(driver, new THREE.CylinderGeometry(0.077, 0.077, 0.03, 24), rubber, 0.05, { pos: [x, 0, 0], rot: alongX }));
+  add(driver, new THREE.CylinderGeometry(0.04, 0.026, 0.08, 16), steel, 0.05, { pos: [-0.03, 0, 0], rot: alongX });
+  add(driver, new THREE.CylinderGeometry(0.016, 0.016, 0.7, 12), steel, 0.05, { pos: [0.36, 0, 0], rot: alongX });
+  add(driver, new THREE.CylinderGeometry(0.016, 0.004, 0.06, 12), steel, 0.05, { pos: [0.74, 0, 0], rot: alongX });
+
+  const syringe = new THREE.Group();
+  syringe.position.set(2.85, 0.05, -1.75);
+  syringe.rotation.y = -0.5;
+  scene.add(syringe);
+  add(syringe, new THREE.CylinderGeometry(0.05, 0.05, 0.4, 20), std({ color: 0xd5d9e0, roughness: 0.25 }), 0.05, { rot: alongX });
+  add(syringe, new THREE.CylinderGeometry(0.0512, 0.0512, 0.16, 20), std({ color: 0x3559c9, roughness: 0.5 }), 0.05, { pos: [0.03, 0, 0], rot: alongX });
+  add(syringe, new THREE.CylinderGeometry(0.05, 0.012, 0.07, 20), rubber, 0.05, { pos: [0.235, 0, 0], rot: alongX });
+  add(syringe, new THREE.CylinderGeometry(0.012, 0.008, 0.08, 12), rubber, 0.05, { pos: [0.31, 0, 0], rot: alongX });
+  add(syringe, new THREE.CylinderGeometry(0.018, 0.018, 0.2, 12), rubber, 0.05, { pos: [-0.3, 0, 0], rot: alongX });
+  add(syringe, new THREE.CylinderGeometry(0.045, 0.045, 0.012, 20), rubber, 0.05, { pos: [-0.4, 0, 0], rot: alongX });
+
+  const tweezers = new THREE.Group();
+  tweezers.position.set(-2.5, 0.008, 1.45);
+  tweezers.rotation.y = 0.5;
+  scene.add(tweezers);
+  [0.05, -0.05].forEach((a) => {
+    const arm = new THREE.Group();
+    arm.rotation.y = a;
+    tweezers.add(arm);
+    add(arm, new THREE.BoxGeometry(0.55, 0.012, 0.03), steel, 0.05, { pos: [0.275, 0, 0] });
+  });
 
   const ringMat = new THREE.MeshBasicMaterial({ color: 0x4f7dff });
   addFx(mouse, new THREE.Mesh(new THREE.TorusGeometry(1, 0.02, 8, 72), ringMat), { pos: [0, 0.012, 0], rot: [Math.PI / 2, 0, 0] }).scale.set(0.303, 0.503, 0.4);
@@ -782,7 +888,7 @@ function buildScene(ctx) {
     dust.frustumCulled = false;
   }
 
-  Object.assign(ctx.parts, { screenMat, legendMat, glowMat, powerMat, ringMat, laptopShadow, beam, dust, mouseShell, oldSwitch, newSwitch, pivot, laptop, lid, cover, screws, cooler, blades, ram, ssd, pasteMat, keyMesh, keys, keyState, deck });
+  Object.assign(ctx.parts, { screenMat, legendMat, glowMat, powerMat, ringMat, scan, scanMat, scanLineMat, sparkMat, laptopShadow, beam, dust, mouseShell, oldSwitch, newSwitch, pivot, laptop, lid, cover, screws, cooler, blades, ram, ssd, pasteMat, keyMesh, keys, keyState, deck });
 }
 
 /* ---------------- screen drawing ---------------- */
@@ -1230,6 +1336,19 @@ export function mount(stage, site) {
       du.uScale.value = size.h * renderer.getPixelRatio();
       du.uLampPos.value.copy(lamp.position);
       du.uLampDir.value.copy(lamp.target.position).sub(lamp.position).normalize();
+    }
+    // sparks while the old switch leaves and while the new one is seated
+    const sw = s.mouseSw;
+    const su = P.sparkMat.uniforms;
+    su.uPower.value = animate ? Math.max(clamp(1 - Math.abs(sw - 0.07) / 0.07), clamp(1 - Math.abs(sw - 0.9) / 0.1)) : 0;
+    su.uTime.value = time;
+    su.uScale.value = size.h * renderer.getPixelRatio();
+    // diagnosis scan across the mainboard
+    if (P.scan) {
+      const w = animate && s.flip > 0.98 ? s.flow : 0;
+      P.scan.position.x = 1.36 * Math.sin(time * 0.8);
+      P.scanMat.uniforms.uPower.value = 0.5 * w;
+      P.scanLineMat.color.setRGB(1.0, 0.62, 0.22).multiplyScalar(w * (composer ? 3 : 1));
     }
     // the screen and the keyboard switch on as the lid opens
     const on = smooth(0.5, 0.95, s.lid) * (1 - s.flip);

@@ -319,6 +319,22 @@ a:hover { color: var(--paper); }
   .bar { view-transition-name: bar; }
 }
 
+/* ---- story text follows the scroll: each step's text fades in as it arrives and out as it leaves,
+        so two steps never show their text at the same time. Driven by the browser's scroll timeline. ---- */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    html.js:not(.lite) .page-home .chapter:not(.chapter--hero, .chapter--visit) .panel {
+      animation: panel-step linear both;
+      animation-timeline: view();
+    }
+    @keyframes panel-step {
+      0% { opacity: 0; transform: translateY(18px); }
+      20%, 80% { opacity: 1; transform: none; }
+      100% { opacity: 0; transform: translateY(-18px); }
+    }
+  }
+}
+
 /* ---- light version (slow connection, no WebGL) and pages without JavaScript ---- */
 :is(.lite, .no-js) .stage,
 :is(.lite, .no-js) .rail,

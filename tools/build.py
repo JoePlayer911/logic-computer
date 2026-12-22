@@ -159,6 +159,13 @@ def service_ld(s):
 
 
 # ---------------- page parts ----------------
+# Speculation rules: the browser fetches a page of this site when the pointer rests on its link,
+# so the page opens faster. Browsers without the feature skip this block.
+SPECULATION = json.dumps({'prefetch': [{
+    'where': {'and': [{'href_matches': '/*'}, {'not': {'selector_matches': '[href^="#"]'}}]},
+    'eagerness': 'moderate'}]}, separators=(',', ':'))
+
+
 def head(name, title, description, structured):
     alternates = '\n'.join(
         f'<link rel="alternate" hreflang="{HTML_LANG[x]}" href="{absolute(x, name)}">' for x in LANGS)
@@ -191,6 +198,7 @@ def head(name, title, description, structured):
 <link rel="preload" href="{A}assets/fonts/unbounded-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="{A}css/site.css">
 <script type="importmap">{IMPORTMAP}</script>
+<script type="speculationrules">{SPECULATION}</script>
 {structured}<script type="application/json" id="i18n">{runtime_json}</script>
 <script src="{A}js/site.js" defer></script>
 </head>
