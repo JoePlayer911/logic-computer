@@ -192,7 +192,7 @@ a:hover { color: var(--paper); }
   display: block; overflow: hidden;
   border: 1px solid var(--line); border-radius: 12px; background: var(--ink-2);
   color: var(--paper); text-decoration: none;
-  transition: border-color 0.15s;
+  transition: border-color 0.15s, box-shadow 0.2s;
 }
 .clip:hover { border-color: var(--orange); color: var(--paper); }
 .clip img { display: block; width: 100%; height: auto; aspect-ratio: 9 / 16; object-fit: cover; transition: filter 0.15s; }
@@ -231,6 +231,15 @@ a:hover { color: var(--paper); }
   will-change: transform, opacity;
 }
 .reel--live .clip { -webkit-touch-callout: none; }
+/* The card under the mouse, or the card with keyboard focus, stands out: js/site.js brings it nearer,
+   pushes the other cards back and sets the class is-near. */
+.reel--live .reel__item.is-near { z-index: 1; }
+.reel__item.is-near .clip { border-color: var(--orange); box-shadow: 0 0 0 1px var(--orange), 0 18px 46px -14px rgba(244 140 27 / 0.6); }
+.reel__item.is-near .clip img { filter: brightness(1.1); }
+@supports (overflow: clip) {
+  /* only the two ends of the strip are cut off: the card that stands out is a little higher than the strip */
+  .reel--live .reel__track { overflow-x: clip; overflow-y: visible; }
+}
 .reel--dragging .reel__track { cursor: grabbing; }
 .reel--live .reel__track::before, .reel--live .reel__track::after {
   /* both ends of the strip fade into the page */
@@ -263,7 +272,10 @@ a:hover { color: var(--paper); }
   .player__title { align-self: end; width: auto; min-width: 0; }
   .player__actions { align-self: start; justify-content: flex-start; width: auto; min-width: 0; }
 }
-@media (prefers-reduced-motion: no-preference) {
+/* Motion. Phones and tablets follow the system setting "less motion". A PC (mouse or touchpad) keeps the
+   animations: Windows also reports "less motion" when its own animation effects are switched off to make
+   the PC feel faster. js/site.js ("reduceMotion") uses the same rule. */
+@media (prefers-reduced-motion: no-preference), (hover: hover) and (pointer: fine) {
   /* the dialog fades in and out; browsers that do not know "allow-discrete" show and hide it at once */
   .player {
     opacity: 0; transform: translateY(14px);
@@ -431,7 +443,7 @@ a:hover { color: var(--paper); }
   .boot__bench { grid-column: 1; grid-row: 1 / span 5; width: min(100%, (100vh - 24px) * 1.52); width: min(100%, (100svh - 24px) * 1.52); }
   .boot__brand, .boot__title, .boot__count, .boot__status, .boot__actions { grid-column: 2; }
 }
-@media (prefers-reduced-motion: no-preference) {
+@media (prefers-reduced-motion: no-preference), (hover: hover) and (pointer: fine) {
   .boot__inner { transition: transform 0.5s cubic-bezier(0.5, 0, 0.9, 0.5); }
   .boot--leave .boot__inner { transform: scale(1.14); }
   .boot__lid { transition: transform 0.45s cubic-bezier(0.2, 0.8, 0.2, 1); }
@@ -517,7 +529,7 @@ a:hover { color: var(--paper); }
   .stage__lens { --r: 90px; }
 }
 
-@media (prefers-reduced-motion: no-preference) {
+@media (prefers-reduced-motion: no-preference), (hover: hover) and (pointer: fine) {
   @view-transition { navigation: auto; }
   .scroll-cue svg { animation: cue 1.4s ease-in-out infinite; }
   .bar { view-transition-name: bar; }
@@ -526,7 +538,7 @@ a:hover { color: var(--paper); }
 /* ---- story text follows the scroll: each step's text fades in as it arrives and out as it leaves,
         so two steps never show their text at the same time. Driven by the browser's scroll timeline. ---- */
 @supports (animation-timeline: view()) {
-  @media (prefers-reduced-motion: no-preference) {
+  @media (prefers-reduced-motion: no-preference), (hover: hover) and (pointer: fine) {
     html.js:not(.lite) .page-home .chapter:not(.chapter--hero, .chapter--visit) .panel {
       animation: panel-step linear both;
       animation-timeline: view();

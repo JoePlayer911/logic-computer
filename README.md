@@ -39,22 +39,23 @@ GitHub Pages serves the site from the `main` branch, root folder. All links are 
 - The list of 22 December 2026 holds the 10 most viewed of the account's 430 public videos (posted from 12 October 2025 to 22 December 2026). The video list of the account was read with yt-dlp on that day. In that list TikTok gives a count of 10,000 or more in whole hundreds.
 - A cover is the picture that the video shows on the TikTok profile, with the caption label of the video on it. A title is the caption of the video without hashtags, shortened where needed so that it fits in 3 lines on the narrowest card (about 48 characters).
 - Look at a new cover at full size before it goes into the repository. A cover taken from a screen recording can show private file names.
-- The cards sit on a strip without an end that moves slowly by itself. It can be dragged, moved with the two arrow buttons, and stopped with the button between them. It stands still under the mouse pointer, while a card has keyboard focus, while a video plays, and when the system asks for less motion.
+- The cards sit on a strip without an end that moves slowly by itself. It can be dragged, moved with the two arrow buttons, and stopped with the button between them. It stands still under the mouse pointer, while a card has keyboard focus, while a video plays, and on a phone whose system asks for less motion.
+- The card under the mouse pointer, or the card with keyboard focus, stands out: it comes nearer (7% larger) and gets an orange edge, and the other cards go back (10% smaller) and go dim.
 - A click on a card plays the video in a dialog on the page, in TikTok's embed player (`https://www.tiktok.com/player/v1/<id>`). Nothing is loaded from TikTok before that click. Without JavaScript the cards are plain links to TikTok.
 
 ## Loading screen
 
 - A fresh visit to a home page starts with a loading screen: a laptop cover with 8 screws, which the visitor can tighten while the 3D view loads. When the 3D view is ready, the screws that are still loose turn tight by themselves and the loading screen opens to the page.
 - The loading screen is not shown for a link to a chapter (`#...`), for a visitor who comes from another page of this site, with data saver or a 2G connection (the light version comes at once), for search engine robots, and on the service pages.
-- The 5-second rule of the light version still holds. A visitor who does not touch the loading screen gets the light version after 5 seconds. While the visitor tightens screws, the loading screen stays, and the light version comes 5 seconds after the last tap. "Lewati ke versi ringan" goes to the light version at once.
+- A visitor who does not touch the loading screen gets the light version after 5 seconds on a phone or tablet, and after 15 seconds on a PC. While the visitor tightens screws, the loading screen stays, and the light version comes 5 seconds after the last tap at the earliest. "Lewati ke versi ringan" goes to the light version at once.
 - To see it again, add `?intro` to the address. `?intro=stay` also keeps it open until all 8 screws are tight, which helps to try the screws on a fast connection.
 
 ## Notes
 
-- Light version: if the 3D view is not ready after 5 seconds (or the browser asks to save data), the page switches to a plain layout. The 3D view keeps loading, and a bar offers "Ganti ke website lengkap" when it is ready.
+- Light version: if the 3D view is not ready after 5 seconds (or the browser asks to save data), the page switches to a plain layout. The 3D view keeps loading, and a bar offers "Ganti ke website lengkap" when it is ready. That change fades the layout over (where the browser has view transitions) and the 3D view plays its opening.
 
 - Look of the 3D view: reflections come from a small studio scene in the brand colours (built in code, no image file). On PC the picture also gets two coloured rim lights, a light beam with dust, light from the laptop screen, bloom, a vignette and fine grain (three.js add-ons, loaded from the CDN after the first picture). Phones and tablets skip those and keep the fast path.
 - Open a page with `?fps` in the address to see the drawing speed and which quality steps are active.
 - The 3D view needs WebGL 2. Without it, the text, the service list and the contact details still work.
-- With "reduce motion" switched on in the system settings, the 3D view jumps between steps instead of animating.
+- Less motion: when the system of a phone or tablet asks for less motion, the 3D view jumps between steps instead of animating, the strip of videos does not move by itself, and the loading screen and the dialogs have no animations. A PC (main pointer: mouse or touchpad) keeps all animations. Reason: Windows also reports "less motion" when its own animation effects are switched off to make the PC feel faster, and the page then lost its opening. The rule is in `js/site.js` (`reduceMotion`) and in the `@media` lines of `css/site.css` that name `prefers-reduced-motion`.
 - The heat colours in the thermal step are an illustration, not a measurement.

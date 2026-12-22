@@ -10,8 +10,18 @@
   var dictEl = document.getElementById('i18n');
   var DICT = dictEl ? JSON.parse(dictEl.textContent) : {};
   var scriptSrc = document.currentScript && document.currentScript.src;
-  var reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  // A PC: the main pointer is a mouse or a touchpad.
+  var pc = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+  // "Less motion" is a setting of the visitor's system. The site follows it on phones and tablets.
+  // A PC keeps the animations: Windows also reports "less motion" when its own animation effects are
+  // switched off to make the PC feel faster, and the 3D view would then lose its opening and jump
+  // from step to step.
+  var reduceMotion = window.matchMedia(
+    '(prefers-reduced-motion: reduce) and (hover: none), (prefers-reduced-motion: reduce) and (pointer: coarse)');
   var LITE_AFTER_MS = 5000;
+  // How long the loading screen may stay, without a tap, before the light version comes.
+  // A PC waits longer: there the animated version is the point of the page.
+  var BOOT_WAIT_MS = pc ? 15000 : LITE_AFTER_MS;
 
   function t(key, vars) {
     var text = DICT[key] != null ? String(DICT[key]) : key;
@@ -156,9 +166,18 @@
   }
   if (bar) {
     bar.querySelector('[data-lite-full]').addEventListener('click', function () {
-      lite = false;
-      root.classList.remove('lite');
-      bar.hidden = true;
+      function show() {
+        lite = false;
+        root.classList.remove('lite');
+        bar.hidden = true;
+        // the 3D view can be seen from now on: it plays its "lights on" opening from the start (js/laptop.js)
+        document.dispatchEvent(new CustomEvent('logic:reveal'));
+      }
+      // the plain layout fades into the full layout where the browser can do that
+      if (document.startViewTransition && !reduceMotion.matches) {
+        var change = document.startViewTransition(show);
+        if (change && change.finished) change.finished.catch(function () { /* the fade was skipped; the page has changed anyway */ });
+      } else show();
     });
     bar.querySelector('[data-lite-stay]').addEventListener('click', function () { bar.hidden = true; });
   }
@@ -193,7 +212,7 @@
     if (!el || !root.classList.contains('intro')) return null;
     var stay = /[?&]intro=stay\b/.test(location.search);
     // The script started late (slow connection): show the page; the light version follows at once.
-    if (!stages.length || (performance.now() > LITE_AFTER_MS && !stay)) {
+    if (!stages.length || (performance.now() > BOOT_WAIT_MS && !stay)) {
       root.classList.remove('intro');
       return null;
     }
@@ -313,8 +332,12 @@
     return {
       finish: finish,
       close: function () { hide(true); },
-      // true while the visitor is using the loading screen: then the light version waits
-      busy: function () { return open && (stay || performance.now() - lastAction < LITE_AFTER_MS); }
+      // true while the loading screen holds the light version back: on a PC for the first 15 seconds,
+      // and anywhere while the visitor is tightening screws
+      busy: function () {
+        var now = performance.now();
+        return open && (stay || now < BOOT_WAIT_MS || now - lastAction < LITE_AFTER_MS);
+      }
     };
   }
 
@@ -366,7 +389,9 @@
      card j has its place at j * step. A card that leaves on one side comes back on the other side.
      The strip moves slowly by itself. It stands still under the mouse pointer, with keyboard focus
      on a card, during a drag, while a video plays, after the stop button, outside the screen, and
-     when the visitor's system asks for less motion. */
+     when the visitor's system asks for less motion.
+     The card under the mouse (or the card with keyboard focus) stands out: it comes nearer and gets
+     an orange edge, and the other cards go back and go dim. */
   function setupReel() {
     var reel = document.querySelector('[data-reel]');
     var track = reel && reel.querySelector('[data-reel-track]');
@@ -390,10 +415,18 @@
     var dragging = false, hover = false, focusIn = false, stopped = false, held = false;
     var visible = !('IntersectionObserver' in window);
     var restUntil = 0, noClickUntil = 0, raf = 0, last = 0;
+    var NEAR = 1.07, FAR = 0.9;    // size of the card that stands out, and of the other cards then (1 = normal size)
+    var raised = null;             // the card that stands out
+    var hoverItem = null, focusItem = null;
+    var mouseAt = null;            // where the mouse is, while it is over the strip
+    var dropAt = 0;                // when the card stops standing out, after the mouse has left it
+    var easing = false, redraw = false;
 
     function setCopies(total) {
       while (items.length < total) {
         var copy = originals[items.length % count].cloneNode(true);   // a copy keeps the picture's current loading mode
+        copy.classList.remove('is-near');
+        copy._e = raised ? -1 : 0;
         copy.setAttribute('aria-hidden', 'true');
         var a = copy.querySelector('a');
         if (a) a.setAttribute('tabindex', '-1');
@@ -429,11 +462,50 @@
       loop = items.length * step;
       items.forEach(function (el) { el._side = null; });
       drawn = null;
+      if (hoverItem && items.indexOf(hoverItem) < 0) { hoverItem = null; dropAt = 0; pick(); }   // that copy is gone
+    }
+
+    /* ---- the card that stands out ----
+       Every card has a number from -1 (pushed back) to 1 (standing out). The numbers move to
+       their goals in about 0.2 seconds; draw() turns a number into size and brightness. */
+    function pick() {
+      var item = hoverItem || focusItem;
+      if (item === raised) return;
+      if (raised) raised.classList.remove('is-near');
+      raised = item;
+      if (raised) raised.classList.add('is-near');
+      easing = true;
+      wake();
+    }
+    function cardAt(node) {
+      var item = node && node.closest ? node.closest('.reel__item') : null;
+      return item && item._side === 0 ? item : null;
+    }
+    function hoverCard(item) {
+      if (item) { dropAt = 0; hoverItem = item; pick(); }
+      // a short wait before the card goes back: the mouse may only be crossing the gap to the next card
+      else if (hoverItem && !dropAt) dropAt = performance.now() + 140;
+    }
+    function ease(dt) {
+      if (!easing) return;
+      var k = flat ? 1 : 1 - Math.exp(-dt / 80);
+      easing = false;
+      for (var j = 0; j < items.length; j++) {
+        var el = items[j];
+        var goal = !raised ? 0 : el === raised ? 1 : -1;
+        var e = el._e || 0;
+        if (e === goal) continue;
+        e += (goal - e) * k;
+        if (Math.abs(goal - e) < 0.005) e = goal; else easing = true;
+        el._e = e;
+        redraw = true;
+      }
     }
 
     function draw() {
-      if (drawn === x) return;
+      if (drawn === x && !redraw) return;
       drawn = x;
+      redraw = false;
       for (var j = 0; j < items.length; j++) {
         var el = items[j];
         var d = j * step - x;
@@ -444,15 +516,26 @@
           d = side * reach;
         }
         el._side = side;
+        var e = flat ? 0 : el._e || 0;
         if (flat) {
           el.style.transform = 'translate3d(' + d.toFixed(1) + 'px,0,0)';
         } else {
           var a = d / radius;
-          el.style.transform = 'translate3d(' + (radius * Math.sin(a)).toFixed(1) + 'px,0,' +
-            (radius * (Math.cos(a) - 1)).toFixed(1) + 'px) rotateY(' + a.toFixed(4) + 'rad)';
+          var tx = radius * Math.sin(a);
+          var tz = radius * (Math.cos(a) - 1);
+          if (e) {
+            // The card keeps its place on the screen and gets m times its size: it comes nearer
+            // to the eye (m > 1) or goes further away (m < 1).
+            var m = e > 0 ? 1 + (NEAR - 1) * e : 1 + (1 - FAR) * e;
+            tx /= m;
+            tz = lens - (lens - tz) / m;
+          }
+          el.style.transform = 'translate3d(' + tx.toFixed(1) + 'px,0,' + tz.toFixed(1) + 'px) rotateY(' + a.toFixed(4) + 'rad)';
         }
         var k = d / reach;
-        el.style.opacity = side ? '0' : (1 - 0.55 * k * k).toFixed(3);
+        var shown = 1 - 0.55 * k * k;
+        if (e < 0) shown *= 1 + 0.42 * e;   // the cards that are pushed back go dim
+        el.style.opacity = side ? '0' : shown.toFixed(3);
       }
     }
 
@@ -464,6 +547,7 @@
       raf = 0;
       var dt = Math.min(64, now - last);
       last = now;
+      if (dropAt && now >= dropAt) { dropAt = 0; hoverItem = null; pick(); }
       if (glide) {
         var p = Math.min(1, (now - glide.start) / glide.time);
         x = glide.from + (glide.to - glide.from) * (1 - Math.pow(1 - p, 3));
@@ -477,7 +561,13 @@
         x += DRIFT * dt;
       }
       if (!glide && !dragging) x -= Math.floor(x / loop) * loop;   // keep the number small
+      ease(dt);
+      var moved = x !== drawn;
       draw();
+      // the strip has moved under a mouse that rests: another card may be under the mouse now
+      if (moved && mouseAt && !dragging && document.elementFromPoint) {
+        hoverCard(cardAt(document.elementFromPoint(mouseAt.x, mouseAt.y)));
+      }
       wake();
     }
     function wake() {
@@ -520,6 +610,9 @@
         if (Math.abs(e.clientX - drag.x0) < 6) return;
         drag.moved = true;
         dragging = true;
+        hoverItem = null;   // no card stands out during a drag
+        dropAt = 0;
+        pick();
         glide = null;
         velocity = 0;
         drag.x0 = e.clientX;
@@ -569,6 +662,17 @@
 
     reel.addEventListener('pointerenter', function (e) { if (e.pointerType === 'mouse') hover = true; });
     reel.addEventListener('pointerleave', function () { hover = false; wake(); });
+    /* the card under the mouse stands out (a finger has no "over") */
+    track.addEventListener('pointermove', function (e) {
+      if (e.pointerType !== 'mouse') return;
+      mouseAt = { x: e.clientX, y: e.clientY };
+      if (!dragging) hoverCard(cardAt(e.target));
+    });
+    track.addEventListener('pointerleave', function (e) {
+      if (e.pointerType !== 'mouse') return;
+      mouseAt = null;
+      hoverCard(null);
+    });
 
     /* keyboard: Tab goes from card to card, the arrow keys too; the card with focus moves to the middle */
     function focusVisible(el) {
@@ -579,12 +683,16 @@
       var j = items.indexOf(item);
       if (j < 0 || !focusVisible(e.target)) return;
       focusIn = true;
+      focusItem = item;
+      pick();
       track.scrollLeft = 0;   // the browser may have scrolled the strip to show the card
       centre(j);
     });
     track.addEventListener('focusout', function (e) {
       if (e.relatedTarget && track.contains(e.relatedTarget)) return;
       focusIn = false;
+      focusItem = null;
+      pick();
       wake();
     });
     track.addEventListener('keydown', function (e) {
