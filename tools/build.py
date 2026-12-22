@@ -440,6 +440,7 @@ def tiktok_section():
     url = CONTACT['tiktok']
     data = SITE['tiktok']
     # One card per video, most watched first (content/site.json "tiktok"; the pictures are in assets/tiktok/).
+    # The number after "#" is the place of the video in that order; the strip has no end, so the number shows where the list starts.
     # Without JavaScript the list scrolls sideways and a card opens the video on TikTok.
     # js/site.js turns the list into a strip without an end and plays a video in a dialog on the page.
     cards = '\n'.join(f'''        <li class="reel__item">
@@ -447,13 +448,16 @@ def tiktok_section():
             <img src="{A}assets/tiktok/{v['id']}.webp" alt="" width="432" height="768" loading="lazy" decoding="async" draggable="false">
             <span class="clip__text">
               <span class="clip__title" lang="id">{escape(v['title'])}</span>
-              <span class="clip__views">{VIEWS_ICON}{views_text(v['views'])}<span class="sr-only"> {t('tiktok.views')}</span></span>
+              <span class="clip__meta">
+                <span class="clip__views">{VIEWS_ICON}{views_text(v['views'])}<span class="sr-only"> {t('tiktok.views')}</span></span>
+                <span class="clip__rank" aria-hidden="true">#{n}</span>
+              </span>
             </span>
           </a>
-        </li>''' for v in data['videos'])
+        </li>''' for n, v in enumerate(data['videos'], 1))
     return f'''  <section class="social" id="tiktok">
     <h2>{t('tiktok.title')}</h2>
-    <p class="social__lead">{t('tiktok.lead')}</p>
+    <p class="social__lead">{t('tiktok.lead').replace('{n}', str(len(data['videos'])))}</p>
     <div class="reel" data-reel>
       <ul class="reel__track" data-reel-track aria-label="{t('tiktok.list')}">
 {cards}

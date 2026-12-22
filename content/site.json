@@ -869,9 +869,9 @@
    "zh": "在 TikTok 打开 @afuk_si_dokter_kaspersky"
   },
   "tiktok.lead": {
-   "id": "Video dari akun kami, urut dari yang paling banyak ditonton.",
-   "en": "Videos from our account, most watched first.",
-   "zh": "来自我们账号的视频，按观看次数排序。"
+   "id": "{n} video kami yang paling banyak ditonton di TikTok.",
+   "en": "Our {n} most watched videos on TikTok.",
+   "zh": "我们在 TikTok 上观看次数最多的 {n} 个视频。"
   },
   "tiktok.list": {
    "id": "Video TikTok Logic Computer",
@@ -1022,13 +1022,13 @@
   "videos": [
    {
     "id": "7583367414017035540",
-    "views": 300600,
+    "views": 300700,
     "title": "Tips sembuhkan Windows"
    },
    {
     "id": "7582624896040127765",
     "views": 141300,
-    "title": "Suara speaker laptop pecah. Penyebab: cone speaker keropos"
+    "title": "Suara speaker laptop pecah: cone speaker keropos"
    },
    {
     "id": "7586159405813583125",
@@ -1036,39 +1036,39 @@
     "title": "Manajemen resiko file terkunci"
    },
    {
-    "id": "7719945367374138644",
-    "views": 6671,
-    "title": "Membuat flashdisk kebal virus"
+    "id": "7646015785869020437",
+    "views": 97400,
+    "title": "Documents dkk hilang? Jangan skip video ini!"
    },
    {
-    "id": "7717924802178370837",
-    "views": 555,
-    "title": "Laptop lemot parah akibat CPU speed terkunci? Wajib cek ini!"
+    "id": "7635685845743193364",
+    "views": 67300,
+    "title": "Flashdisk rusak write protected? Simak ini dulu."
    },
    {
-    "id": "7718753713648684309",
-    "views": 342,
-    "title": "Cara mengetahui kondisi SSD/HDD dengan cepat"
+    "id": "7573913700512353557",
+    "views": 50700,
+    "title": "Keyboard tidak berfungsi? Jangan buru-buru ganti!"
    },
    {
-    "id": "7721720986109742357",
-    "views": 283,
-    "title": "Repair mouse double click"
+    "id": "7625155511872212244",
+    "views": 50100,
+    "title": "Windows 11 paling ringan"
    },
    {
-    "id": "7720999040309120262",
-    "views": 246,
-    "title": "Drive C mu penuh? Wajib cek ini!"
+    "id": "7672792041079770388",
+    "views": 40900,
+    "title": "Windows PE 11 Sergei Strelec, disk boot teknisi"
    },
    {
-    "id": "7720653872129248532",
-    "views": 201,
-    "title": "Tips mempercepat Windows yang lemot tanpa install ulang"
+    "id": "7589475636155092244",
+    "views": 35800,
+    "title": "Apa penyebab laptop Asus ini stuck?"
    },
    {
-    "id": "7719168338055974165",
-    "views": 193,
-    "title": "Laptopmu sering panas? Berikut tips mendinginkan laptopmu"
+    "id": "7643840340591611156",
+    "views": 35200,
+    "title": "DLC Boot 2019, boot teknisi untuk komputer old"
    }
   ]
  }

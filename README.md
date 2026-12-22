@@ -34,10 +34,11 @@ GitHub Pages serves the site from the `main` branch, root folder. All links are 
 
 ## TikTok videos
 
-- The home page shows the videos listed under `tiktok.videos` in `content/site.json`, in that order. Each entry has the video `id` (the number at the end of the video's address on TikTok), its view count `views` and a `title`. `tiktok.asOf` is the date of the view counts; the page prints that date.
+- The home page shows the videos listed under `tiktok.videos` in `content/site.json`, in that order. A card shows the cover, the title, the view count and the place of the video in the list (#1 to #10). Each entry has the video `id` (the number at the end of the video's address on TikTok), its view count `views` and a `title`. `tiktok.asOf` is the date of the view counts; the page prints that date.
 - The view counts do not update by themselves. To change the list: edit `content/site.json`, save the cover of each new video as `assets/tiktok/<id>.webp` (upright, 432 x 768), and run the build.
-- The list of 22 December 2026 holds the 10 most viewed of the 13 videos that TikTok's public embed page of the account showed on that day (the 3 pinned videos and the 10 newest). It was not compared with the complete list of the account.
-- Two covers are blurred where the picture showed the file names of a private Windows desktop: all of `7718753713648684309.webp`, and the icon rows of `7719168338055974165.webp`. Check a new cover for such names before it goes into the repository.
+- The list of 22 December 2026 holds the 10 most viewed of the account's 430 public videos (posted from 12 October 2025 to 22 December 2026). The video list of the account was read with yt-dlp on that day. In that list TikTok gives a count of 10,000 or more in whole hundreds.
+- A cover is the picture that the video shows on the TikTok profile, with the caption label of the video on it. A title is the caption of the video without hashtags, shortened where needed so that it fits in 3 lines on the narrowest card (about 48 characters).
+- Look at a new cover at full size before it goes into the repository. A cover taken from a screen recording can show private file names.
 - The cards sit on a strip without an end that moves slowly by itself. It can be dragged, moved with the two arrow buttons, and stopped with the button between them. It stands still under the mouse pointer, while a card has keyboard focus, while a video plays, and when the system asks for less motion.
 - A click on a card plays the video in a dialog on the page, in TikTok's embed player (`https://www.tiktok.com/player/v1/<id>`). Nothing is loaded from TikTok before that click. Without JavaScript the cards are plain links to TikTok.
 
