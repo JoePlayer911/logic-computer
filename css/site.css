@@ -166,9 +166,111 @@ a:hover { color: var(--paper); }
 .faq__item h3 { margin-bottom: 0.3em; color: var(--paper); font: 600 1.05rem/1.4 var(--body); }
 .faq__item p { color: #cdd4e2; }
 
-.social { position: relative; z-index: 1; pointer-events: auto; padding: 56px var(--pad) 32px; background: var(--ink); border-top: 1px solid var(--line); }
+/* ---- TikTok videos ----
+   Without JavaScript: a list that scrolls sideways. js/site.js adds the class reel--live and then
+   places every card itself, on a drum that turns without an end. */
+.social {
+  --sp: var(--pad); /* side padding; the strip of videos cancels it to reach both screen edges */
+  position: relative; z-index: 1; pointer-events: auto;
+  padding: 56px var(--sp) 32px; background: var(--ink); border-top: 1px solid var(--line);
+}
 .social h2 { font-size: clamp(1.4rem, 2.4vw, 2rem); }
-.social .tiktok-embed { margin: 1.2em 0; border: 0; }
+.social__lead { max-width: 40rem; color: #cdd4e2; }
+.social__note { margin-top: 1.2em; font-size: 0.88rem; color: var(--muted); }
+.reel { --card-w: clamp(168px, 16vw + 20px, 248px); position: relative; margin: 1.2em calc(var(--sp) * -1) 0; }
+.reel__track {
+  display: flex; gap: 16px; margin: 0; padding: 14px var(--sp); list-style: none;
+  overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scrollbar-width: thin;
+}
+.reel__item { flex: 0 0 var(--card-w); scroll-snap-align: center; }
+.clip {
+  position: relative; display: block; aspect-ratio: 9 / 16; overflow: hidden;
+  border: 1px solid var(--line); border-radius: 12px; background: var(--ink-2);
+  color: #fff; text-decoration: none;
+  transition: border-color 0.15s;
+}
+.clip:hover { border-color: var(--orange); color: #fff; }
+.clip img { display: block; width: 100%; height: 100%; object-fit: cover; transition: filter 0.15s; }
+.clip:hover img, .clip:focus-visible img { filter: brightness(1.12); }
+.clip__text {
+  position: absolute; left: 0; right: 0; bottom: 0;
+  display: grid; gap: 6px; padding: 48px 12px 12px; text-align: left;
+  background: linear-gradient(0deg, rgba(4 5 8 / 0.94) 0%, rgba(4 5 8 / 0.72) 52%, rgba(4 5 8 / 0) 100%);
+}
+.clip__title {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden;
+  font-weight: 600; font-size: 0.92rem; line-height: 1.3;
+}
+.clip__views { display: flex; align-items: center; gap: 5px; font: 500 0.82rem var(--mono); color: var(--orange-light); }
+.reel__nav { display: flex; justify-content: flex-end; gap: 8px; padding: 6px var(--sp) 0; }
+.reel__btn {
+  display: grid; place-items: center; width: 44px; height: 44px; padding: 0;
+  border: 1px solid var(--line); border-radius: 50%; background: none; color: var(--paper); cursor: pointer;
+  transition: border-color 0.15s, color 0.15s;
+}
+.reel__btn:hover { border-color: var(--paper); }
+.reel__btn[aria-pressed="true"] { border-color: var(--orange); color: var(--orange); }
+.reel__btn .i-go, .reel__btn[aria-pressed="true"] .i-stop { display: none; }
+.reel__btn[aria-pressed="true"] .i-go { display: block; }
+
+.reel--live .reel__track {
+  position: relative; display: block; padding: 0;
+  height: calc(var(--card-w) * 16 / 9 + 28px);
+  overflow: hidden; overflow: clip; scroll-snap-type: none;
+  perspective: 1500px; /* js/site.js sets the real value from the width */
+  touch-action: pan-y pinch-zoom; user-select: none; -webkit-user-select: none; cursor: grab;
+}
+.reel--live .reel__item {
+  position: absolute; left: 50%; top: 14px; width: var(--card-w); margin-left: calc(var(--card-w) / -2);
+  will-change: transform, opacity;
+}
+.reel--live .clip { -webkit-touch-callout: none; }
+.reel--dragging .reel__track { cursor: grabbing; }
+.reel--live .reel__track::before, .reel--live .reel__track::after {
+  /* both ends of the strip fade into the page */
+  content: ""; position: absolute; top: 0; bottom: 0; z-index: 2; width: clamp(16px, 6vw, 96px); pointer-events: none;
+}
+.reel--live .reel__track::before { left: 0; background: linear-gradient(90deg, var(--ink), rgba(7 8 11 / 0)); }
+.reel--live .reel__track::after { right: 0; background: linear-gradient(270deg, var(--ink), rgba(7 8 11 / 0)); }
+
+/* a video plays in this dialog, in TikTok's own player */
+.player {
+  --h: min(100vh - 200px, 740px, (92vw - 30px) * 16 / 9); /* height of the video */
+  width: fit-content; max-width: 94vw; padding: 0; overflow: auto;
+  border: 1px solid var(--line); border-radius: 14px; background: var(--ink-2); color: var(--paper);
+}
+.player::backdrop { background: rgba(3 4 6 / 0.84); }
+.player__inner { display: grid; gap: 12px; padding: 14px; }
+.player__box { width: calc(var(--h) * 9 / 16); height: var(--h); border-radius: 10px; overflow: hidden; background: #000; }
+.player__box iframe { display: block; width: 100%; height: 100%; border: 0; }
+.player__title { margin: 0; width: 0; min-width: 100%; font-weight: 600; font-size: 0.98rem; line-height: 1.35; }
+.player__actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin: 0; width: 0; min-width: 100%; }
+.player__actions .btn { padding: 10px 14px; font-size: 0.95rem; }
+/* svh = the screen height with the phone's address bar shown */
+@supports (height: 1svh) { .player { --h: min(100svh - 200px, 740px, (92vw - 30px) * 16 / 9); } }
+@media (max-height: 540px) {
+  /* a phone held sideways: the video at the left, its title and the buttons at the right */
+  .player { --h: min(100vh - 60px, 740px); }
+  @supports (height: 1svh) { .player { --h: min(100svh - 60px, 740px); } }
+  .player__inner { grid-template-columns: auto minmax(0, 15rem); column-gap: 16px; align-content: center; }
+  .player__box { grid-row: 1 / span 2; }
+  .player__title { align-self: end; width: auto; min-width: 0; }
+  .player__actions { align-self: start; justify-content: flex-start; width: auto; min-width: 0; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* the dialog fades in and out; browsers that do not know "allow-discrete" show and hide it at once */
+  .player {
+    opacity: 0; transform: translateY(14px);
+    transition: opacity 0.2s, transform 0.2s, overlay 0.2s allow-discrete, display 0.2s allow-discrete;
+  }
+  .player[open] { opacity: 1; transform: none; }
+  .player::backdrop { opacity: 0; transition: opacity 0.2s, overlay 0.2s allow-discrete, display 0.2s allow-discrete; }
+  .player[open]::backdrop { opacity: 1; }
+  @starting-style {
+    .player[open] { opacity: 0; transform: translateY(14px); }
+    .player[open]::backdrop { opacity: 0; }
+  }
+}
 
 .litebar {
   position: fixed; left: 50%; bottom: 16px; z-index: 6; transform: translateX(-50%);
@@ -242,6 +344,101 @@ a:hover { color: var(--paper); }
 .stage__drag { position: absolute; right: 14px; bottom: 14px; z-index: 2; margin: 0; font-size: 0.82rem; color: var(--muted); }
 .stage--single .stage__status { bottom: 64px; }
 
+/* ---- loading screen (home page) ----
+   The script in <head> puts the class "intro" on <html> for a fresh visit (tools/build.py, intro_script).
+   Only then is the loading screen shown. The visitor tightens the 8 screws of a laptop cover while the
+   3D view loads; js/site.js ("loading screen") closes it when the 3D view is ready. */
+.boot { display: none; }
+.intro .boot {
+  --loose: 8; /* how many screws are still loose; js/site.js keeps the number up to date */
+  position: fixed; inset: 0; z-index: 20;
+  display: flex; flex-direction: column;
+  padding: 20px 16px calc(20px + env(safe-area-inset-bottom));
+  overflow-y: auto; overscroll-behavior: contain;
+  background: radial-gradient(ellipse 80% 60% at 50% 46%, #121a33 0%, var(--ink) 70%);
+  transition: opacity 0.5s ease;
+}
+.intro .boot:focus { outline: none; }
+/* If js/site.js never starts (for example a network error), the loading screen hides itself after 8 seconds. */
+.intro .boot:not(.boot--live) { animation: boot-stuck 0.01s linear 8s forwards; }
+@keyframes boot-stuck { to { visibility: hidden; } }
+/* the page behind the loading screen does not scroll; the space of the scrollbar stays, so nothing jumps */
+.boot-open { overflow: hidden; scrollbar-gutter: stable; }
+.boot--leave, .boot--out { opacity: 0; pointer-events: none; }
+.intro .boot--out { transition-duration: 0.2s; }
+
+.boot__inner { display: grid; justify-items: center; gap: 14px; width: min(100%, 640px); margin: auto; text-align: center; }
+.boot__brand { display: flex; align-items: center; gap: 10px; margin: 0; font: 600 0.95rem var(--display); }
+.boot__brand img { display: block; }
+.boot__title { margin: 0; max-width: 22ch; font: 500 clamp(1.2rem, 3.6vw, 1.7rem)/1.2 var(--display); text-wrap: balance; }
+.boot__bench {
+  position: relative; aspect-ratio: 640 / 420;
+  width: min(100%, (100vh - 330px) * 1.52);
+  width: min(100%, (100svh - 330px) * 1.52);
+  min-width: min(100%, 290px);
+}
+.boot__mat, .boot__cover { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+/* the cover sits a little above the mat while screws are loose: slightly larger, with more shadow */
+.boot__lid { position: absolute; inset: 0; transform: scale(calc(1 + var(--loose) * 0.0035)); }
+.boot__shade { opacity: calc(0.3 + var(--loose) * 0.06); }
+/* a band of light that crosses the cover once when the 3D view is ready; the box has the cover's outline */
+.boot__shine { position: absolute; inset: 8.1% 6.875%; overflow: hidden; border-radius: 4.7% / 7.4%; pointer-events: none; }
+.boot__shine::after {
+  content: ""; position: absolute; top: -20%; bottom: -20%; left: 0; width: 34%;
+  background: linear-gradient(100deg, rgba(255 255 255 / 0), rgba(255 255 255 / 0.13), rgba(255 255 255 / 0));
+  transform: translateX(-130%) skewX(-14deg);
+}
+.screw {
+  position: absolute; left: var(--x); top: var(--y);
+  width: max(15%, 44px); aspect-ratio: 1; margin: 0; padding: 0;
+  transform: translate(-50%, -50%);
+  border: 0; border-radius: 50%; background: none; cursor: pointer;
+  -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+}
+.screw[aria-pressed="true"] { cursor: default; }
+.screw:focus-visible { outline-offset: -3px; }
+.screw svg { position: absolute; inset: 0; display: block; width: 100%; height: 100%; pointer-events: none; }
+/* a loose screw stands out of its hole and is turned back; a tight screw sits in the hole */
+.screw__head { transform: translate(6%, -8%) scale(1.18) rotate(-50deg); }
+.screw[aria-pressed="true"] .screw__head { transform: translate(0, 0) scale(1) rotate(720deg); }
+.screw[aria-pressed="true"] .screw__ring { opacity: 0; }
+/* the handle of the screwdriver, seen from above; js/site.js moves it to the screw and turns it */
+.boot__driver {
+  position: absolute; left: 50%; top: 50%; width: 13%; aspect-ratio: 1; margin: -6.5% 0 0 -6.5%;
+  opacity: 0; pointer-events: none;
+}
+.boot__driver svg { display: block; width: 100%; height: 100%; }
+.boot__count { margin: 0; min-height: 1.6em; font: 500 0.95rem/1.6 var(--mono); color: var(--orange-light); font-variant-numeric: tabular-nums; }
+.boot__status { display: grid; justify-items: center; gap: 8px; margin: 0; color: var(--muted); font-size: 0.9rem; }
+.boot__bar { position: relative; display: block; width: min(240px, 60vw); height: 3px; overflow: hidden; border-radius: 2px; background: var(--line); }
+.boot__bar::after {
+  content: ""; position: absolute; inset: 0; border-radius: 2px; background: var(--orange);
+  transform: scaleX(0.35); transform-origin: 0 50%;
+}
+.boot--ready .boot__bar::after { transform: none; }
+.boot__actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; min-height: 46px; margin: 0; }
+.boot__actions .btn { padding: 10px 16px; font-size: 0.95rem; }
+@media (max-height: 520px) and (orientation: landscape) {
+  /* a phone held sideways: the laptop cover at the left, the text at the right */
+  .intro .boot { padding: 12px 20px; }
+  .boot__inner { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); column-gap: 24px; row-gap: 8px; width: min(100%, 860px); align-items: center; }
+  .boot__bench { grid-column: 1; grid-row: 1 / span 5; width: min(100%, (100vh - 24px) * 1.52); width: min(100%, (100svh - 24px) * 1.52); }
+  .boot__brand, .boot__title, .boot__count, .boot__status, .boot__actions { grid-column: 2; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .boot__inner { transition: transform 0.5s cubic-bezier(0.5, 0, 0.9, 0.5); }
+  .boot--leave .boot__inner { transform: scale(1.14); }
+  .boot__lid { transition: transform 0.45s cubic-bezier(0.2, 0.8, 0.2, 1); }
+  .boot__shade { transition: opacity 0.45s; }
+  .screw__head { transition: transform 0.5s cubic-bezier(0.3, 0.7, 0.2, 1) var(--wait, 0s); }
+  .screw__ring { transition: opacity 0.25s var(--wait, 0s); }
+  /* the bar runs while the 3D view loads: a loading indicator, it stops when the view is ready */
+  .boot__bar::after { animation: boot-bar 1.25s ease-in-out infinite; }
+  .boot--ready .boot__bar::after { animation: none; transition: transform 0.3s; }
+  .boot--ready .boot__shine::after { transform: translateX(330%) skewX(-14deg); transition: transform 0.75s ease-out 0.2s; }
+}
+@keyframes boot-bar { from { transform: translateX(-40%) scaleX(0.35); } to { transform: translateX(105%) scaleX(0.35); } }
+
 /* ---- small screens ---- */
 @media (max-width: 1099px) { .rail { display: none; } }
 @media (max-width: 899px) {
@@ -295,8 +492,9 @@ a:hover { color: var(--paper); }
   .map { height: 240px; }
 
   .faq { padding: 48px 24px 40px; }
-  .social { padding: 48px 16px 28px; text-align: center; }
-  .social .tiktok-embed { margin-left: auto; margin-right: auto; }
+  .social { --sp: 16px; padding: 48px var(--sp) 28px; text-align: center; }
+  .social__lead { margin-left: auto; margin-right: auto; }
+  .reel__nav { justify-content: center; }
   .faq h2 { text-align: center; }
   .faq__item h3 { font-size: 1.1rem; }
   .faq__item p { font-size: 1.05rem; }

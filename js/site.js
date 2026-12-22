@@ -1,5 +1,6 @@
 /* Logic Computer: language links, open/closed status, chapter list,
-   light version for slow connections, and loading of the 3D view.
+   light version for slow connections, loading screen, loading of the 3D view,
+   and the strip of TikTok videos with its player.
    Classic script (defer). The 3D view is an ES module loaded with import(). */
 (function () {
   'use strict';
@@ -137,6 +138,7 @@
   var bar = document.querySelector('[data-litebar]');
   var ready = false;
   var lite = false;
+  var boot = setupBoot(); // the loading screen of the home page; null when it is not shown
 
   function showBar(kind) {
     if (!bar) return;
@@ -150,6 +152,7 @@
     lite = true;
     root.classList.add('lite');
     showBar('slow');
+    if (boot) boot.close();
   }
   if (bar) {
     bar.querySelector('[data-lite-full]').addEventListener('click', function () {
@@ -162,12 +165,157 @@
   document.addEventListener('logic:ready', function () {
     ready = true;
     if (lite) showBar('ready');
+    if (boot) boot.finish();
   });
   var conn = navigator.connection;
   var slowNet = !!(conn && (conn.saveData || /(^|-)2g$/.test(conn.effectiveType || '')));
+  // A visitor who is tightening screws on the loading screen keeps the loading screen:
+  // the light version then waits until 5 seconds have passed without a tap on a screw.
+  function liteCheck() {
+    if (ready || lite) return;
+    if (boot && boot.busy()) { setTimeout(liteCheck, 1000); return; }
+    enterLite();
+  }
   if (stages.length) {
     if (slowNet) enterLite();
-    else setTimeout(enterLite, Math.max(0, LITE_AFTER_MS - performance.now()));
+    else setTimeout(liteCheck, Math.max(0, LITE_AFTER_MS - performance.now()));
+  }
+
+  /* ---- loading screen (home page) ----
+     The script in <head> puts the class "intro" on <html> for a fresh visit. Then the loading
+     screen covers the page from the first paint, and the visitor can tighten the 8 screws of a
+     laptop cover while the 3D view loads. When the 3D view is ready, the screws that are still
+     loose turn tight by themselves and the loading screen opens to the page.
+     ?intro in the address shows the loading screen on every load. ?intro=stay also keeps it
+     open until all 8 screws are tight, to try the screws on a fast connection. */
+  function setupBoot() {
+    var el = document.querySelector('[data-boot]');
+    if (!el || !root.classList.contains('intro')) return null;
+    var stay = /[?&]intro=stay\b/.test(location.search);
+    // The script started late (slow connection): show the page; the light version follows at once.
+    if (!stages.length || (performance.now() > LITE_AFTER_MS && !stay)) {
+      root.classList.remove('intro');
+      return null;
+    }
+    var screws = Array.prototype.slice.call(el.querySelectorAll('[data-screw]'));
+    var countEl = el.querySelector('[data-boot-count]');
+    var statusEl = el.querySelector('[data-boot-status]');
+    var againBtn = el.querySelector('[data-boot-again]');
+    var skipBtn = el.querySelector('[data-boot-skip]');
+    var driver = el.querySelector('[data-boot-driver]');
+    var total = screws.length;
+    var tight = 0;
+    var firstTap = 0;        // time of the visitor's first tap on a screw in this round
+    var lastAction = -1e9;   // time of the visitor's last tap
+    var open = true;
+    var done = false;        // the 3D view is ready
+    var leaving = false;
+    // everything else on the page cannot be reached with the keyboard while the loading screen is open
+    var others = Array.prototype.filter.call(document.body.children, function (node) {
+      return node !== el && node.tagName !== 'SCRIPT';
+    });
+
+    function showCount() { countEl.textContent = t('boot.count', { n: tight, total: total }); }
+
+    function drive(screw) {
+      if (!driver || !driver.animate || reduceMotion.matches) return;
+      driver.style.left = screw.style.getPropertyValue('--x');
+      driver.style.top = screw.style.getPropertyValue('--y');
+      driver.animate([
+        { opacity: 0, transform: 'scale(1.35) rotate(0deg)' },
+        { opacity: 1, transform: 'scale(1) rotate(80deg)', offset: 0.16 },
+        { opacity: 1, transform: 'scale(1) rotate(500deg)', offset: 0.8 },
+        { opacity: 0, transform: 'scale(1.35) rotate(540deg)' }
+      ], { duration: 600, easing: 'ease-out' });
+    }
+
+    function tighten(screw, byVisitor) {
+      if (screw.getAttribute('aria-pressed') === 'true') return;
+      screw.setAttribute('aria-pressed', 'true');
+      tight++;
+      el.style.setProperty('--loose', String(total - tight));
+      if (!byVisitor) return;
+      var now = performance.now();
+      if (!firstTap) firstTap = now;
+      lastAction = now;
+      drive(screw);
+      if (navigator.vibrate) { try { navigator.vibrate(8); } catch (e) { /* not allowed here */ } }
+      if (tight < total) { showCount(); return; }
+      var seconds = ((now - firstTap) / 1000).toFixed(1);
+      countEl.textContent = t('boot.done', { time: lang === 'id' ? seconds.replace('.', ',') : seconds });
+      if (done) { leaving = true; setTimeout(function () { hide(false); }, 700); }
+      else againBtn.hidden = false;
+    }
+
+    function hide(fast) {
+      if (!open) return;
+      open = false;
+      root.classList.remove('boot-open');
+      others.forEach(function (node) { node.removeAttribute('inert'); });
+      if (el.contains(document.activeElement)) document.activeElement.blur();
+      el.classList.add(fast ? 'boot--out' : 'boot--leave');
+      // js/laptop.js starts its "lights on" opening again, now that the 3D view can be seen
+      if (!fast) document.dispatchEvent(new CustomEvent('logic:reveal'));
+      setTimeout(function () { root.classList.remove('intro'); }, fast ? 260 : 620);
+    }
+
+    function finish() {
+      if (!open || done) return;
+      done = true;
+      statusEl.textContent = t('boot.ready');
+      el.classList.add('boot--ready');
+      skipBtn.hidden = true;
+      if (stay && tight < total) return; // ?intro=stay: wait until the visitor has tightened all screws
+      againBtn.hidden = true;
+      leaving = true;
+      var loose = screws.filter(function (s) { return s.getAttribute('aria-pressed') !== 'true'; });
+      var moving = !reduceMotion.matches;
+      loose.forEach(function (s, i) {
+        if (moving) s.style.setProperty('--wait', (i * 45) + 'ms');
+        tighten(s, false);
+      });
+      if (loose.length) showCount();
+      var wait = !moving ? 250
+        : loose.length ? loose.length * 45 + 600
+        : Math.max(250, 650 - (performance.now() - lastAction));
+      setTimeout(function () { hide(false); }, wait);
+    }
+
+    function onScrew(e) {
+      var screw = e.target.closest && e.target.closest('[data-screw]');
+      if (screw && open && !leaving) tighten(screw, true);
+    }
+    el.addEventListener('pointerdown', function (e) { if (e.isPrimary && e.button === 0) onScrew(e); });
+    el.addEventListener('click', onScrew); // keyboard, and browsers without pointer events
+    againBtn.addEventListener('click', function () {
+      if (!open || leaving) return;
+      var hadFocus = document.activeElement === againBtn;
+      screws.forEach(function (s) { s.style.removeProperty('--wait'); s.setAttribute('aria-pressed', 'false'); });
+      tight = 0;
+      firstTap = 0;
+      lastAction = performance.now();
+      el.style.setProperty('--loose', String(total));
+      againBtn.hidden = true;
+      showCount();
+      if (hadFocus && screws[0]) screws[0].focus({ preventScroll: true });
+    });
+    skipBtn.addEventListener('click', function () {
+      if (!ready) enterLite();
+      hide(true);
+    });
+
+    el.classList.add('boot--live');
+    root.classList.add('boot-open');
+    others.forEach(function (node) { node.setAttribute('inert', ''); });
+    try { el.focus({ preventScroll: true }); } catch (e) { /* old browser: focus stays where it is */ }
+    showCount();
+
+    return {
+      finish: finish,
+      close: function () { hide(true); },
+      // true while the visitor is using the loading screen: then the light version waits
+      busy: function () { return open && (stay || performance.now() - lastAction < LITE_AFTER_MS); }
+    };
   }
 
   /* ---- 3D view ---- */
@@ -184,12 +332,16 @@
     lite = true;
     root.classList.add('lite');
     showBar('error');
+    if (boot) boot.close();
   }
 
   function loadStages() {
     if (!stages.length) return;
     if (!hasWebGL()) { stages.forEach(stageFailed); return; }
-    var moduleUrl = new URL('laptop.js', scriptSrc || location.href).href;
+    var target = new URL('laptop.js', scriptSrc || location.href);
+    // the same version mark (?v=...) as this file, so the browser never pairs a new site.js with an old laptop.js
+    if (scriptSrc) target.search = new URL(scriptSrc).search;
+    var moduleUrl = target.href;
     import(moduleUrl).then(function (mod) {
       stages.forEach(function (stage) {
         try { mod.mount(stage, api); } catch (err) { console.error(err); stageFailed(stage); }
@@ -209,19 +361,365 @@
   };
   window.LogicSite = api;
 
-  /* ---- TikTok profile: load TikTok's script only when it is close to the screen ---- */
-  var tiktok = document.querySelector('.tiktok-embed');
-  if (tiktok && 'IntersectionObserver' in window) {
-    var tiktokSeen = new IntersectionObserver(function (entries) {
-      if (!entries[0].isIntersecting || root.classList.contains('lite')) return;
-      tiktokSeen.disconnect();
-      var s = document.createElement('script');
-      s.src = 'https://www.tiktok.com/embed.js';
-      s.async = true;
-      document.body.appendChild(s);
-    }, { rootMargin: '600px 0px' });
-    tiktokSeen.observe(tiktok);
+  /* ---- TikTok videos: a strip without an end ----
+     The cards sit on a drum. The number "x" is how far the drum has turned, in px along the strip;
+     card j has its place at j * step. A card that leaves on one side comes back on the other side.
+     The strip moves slowly by itself. It stands still under the mouse pointer, with keyboard focus
+     on a card, during a drag, while a video plays, after the stop button, outside the screen, and
+     when the visitor's system asks for less motion. */
+  function setupReel() {
+    var reel = document.querySelector('[data-reel]');
+    var track = reel && reel.querySelector('[data-reel-track]');
+    if (!track || !window.requestAnimationFrame || !window.PointerEvent) return null;
+    var originals = Array.prototype.slice.call(track.children);
+    var count = originals.length;
+    if (count < 3) return null;
+    var nav = reel.querySelector('[data-reel-nav]');
+    var stopBtn = reel.querySelector('[data-reel-stop]');
+    var DRIFT = 0.03;          // px per millisecond
+    var REST = 1800;           // ms without movement after the visitor has moved the strip
+
+    var gap = parseFloat(getComputedStyle(track).columnGap) || 16;
+    var items = originals.slice();   // every card on the strip, copies included
+    var width = 0, cardW = 0, step = 0, loop = 0, radius = 0, lens = 0, reach = 0, flat = false;
+    var x = 0;                 // position of the strip, px
+    var drawn = null;          // position at the last drawing
+    var velocity = 0;          // px per ms, left over from a drag
+    var glide = null;          // a move to a target: {from, to, start, time}
+    var drag = null;
+    var dragging = false, hover = false, focusIn = false, stopped = false, held = false;
+    var visible = !('IntersectionObserver' in window);
+    var restUntil = 0, noClickUntil = 0, raf = 0, last = 0;
+
+    function setCopies(total) {
+      while (items.length < total) {
+        var copy = originals[items.length % count].cloneNode(true);   // a copy keeps the picture's current loading mode
+        copy.setAttribute('aria-hidden', 'true');
+        var a = copy.querySelector('a');
+        if (a) a.setAttribute('tabindex', '-1');
+        track.appendChild(copy);
+        items.push(copy);
+      }
+      while (items.length > total) track.removeChild(items.pop());
+    }
+
+    function measure() {
+      width = reel.clientWidth;
+      cardW = originals[0].offsetWidth;
+      step = cardW + gap;
+      flat = reduceMotion.matches;
+      radius = Math.max(640, width * 1.05);
+      lens = Math.max(1100, width * 1.05);
+      track.style.perspective = flat ? 'none' : lens + 'px';
+      // reach: how far from the middle, along the strip, a card is completely outside the view
+      var edge = width / 2 + 8;
+      if (flat) {
+        reach = edge + cardW / 2;
+      } else {
+        var d = 0;
+        for (; d < radius; d += step / 8) {
+          var a = d / radius;
+          var ex = radius * Math.sin(a) - cardW / 2 * Math.cos(a);
+          var ez = radius * (Math.cos(a) - 1) + cardW / 2 * Math.sin(a);
+          if (ex * lens / (lens - ez) >= edge) break;
+        }
+        reach = d;
+      }
+      setCopies(Math.max(1, Math.ceil((2 * reach + step) / (count * step))) * count);
+      loop = items.length * step;
+      items.forEach(function (el) { el._side = null; });
+      drawn = null;
+    }
+
+    function draw() {
+      if (drawn === x) return;
+      drawn = x;
+      for (var j = 0; j < items.length; j++) {
+        var el = items[j];
+        var d = j * step - x;
+        d -= Math.round(d / loop) * loop;
+        var side = d > reach ? 1 : d < -reach ? -1 : 0;
+        if (side) {
+          if (el._side === side) continue;   // already waiting outside the view on this side
+          d = side * reach;
+        }
+        el._side = side;
+        if (flat) {
+          el.style.transform = 'translate3d(' + d.toFixed(1) + 'px,0,0)';
+        } else {
+          var a = d / radius;
+          el.style.transform = 'translate3d(' + (radius * Math.sin(a)).toFixed(1) + 'px,0,' +
+            (radius * (Math.cos(a) - 1)).toFixed(1) + 'px) rotateY(' + a.toFixed(4) + 'rad)';
+        }
+        var k = d / reach;
+        el.style.opacity = side ? '0' : (1 - 0.55 * k * k).toFixed(3);
+      }
+    }
+
+    function drifting(now) {
+      return !stopped && !hover && !focusIn && !drag && !held && !reduceMotion.matches && now >= restUntil;
+    }
+
+    function tick(now) {
+      raf = 0;
+      var dt = Math.min(64, now - last);
+      last = now;
+      if (glide) {
+        var p = Math.min(1, (now - glide.start) / glide.time);
+        x = glide.from + (glide.to - glide.from) * (1 - Math.pow(1 - p, 3));
+        if (p >= 1) glide = null;
+      } else if (!dragging && Math.abs(velocity) > 0.01) {
+        x += velocity * dt;
+        velocity *= Math.exp(-dt / 320);
+        restUntil = now + REST;
+      } else if (drifting(now)) {
+        velocity = 0;
+        x += DRIFT * dt;
+      }
+      if (!glide && !dragging) x -= Math.floor(x / loop) * loop;   // keep the number small
+      draw();
+      wake();
+    }
+    function wake() {
+      if (!raf && visible && !document.hidden) {
+        if (!last || performance.now() - last > 200) last = performance.now();
+        raf = requestAnimationFrame(tick);
+      }
+    }
+
+    function moveTo(target) {
+      velocity = 0;
+      restUntil = performance.now() + REST;
+      if (reduceMotion.matches) { glide = null; x = target; draw(); }
+      else glide = { from: x, to: target, start: performance.now(), time: 520 };
+      wake();
+    }
+    function page(dir) {
+      var cards = Math.max(1, Math.floor(width / step) - 1);
+      var from = glide ? glide.to : x;
+      moveTo((Math.round(from / step) + dir * cards) * step);
+    }
+    function centre(j) {
+      var target = j * step;
+      moveTo(target + Math.round((x - target) / loop) * loop);
+    }
+
+    /* drag with mouse, pen or finger; an up-and-down swipe still scrolls the page (touch-action: pan-y) */
+    track.addEventListener('pointerdown', function (e) {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      drag = { id: e.pointerId, x0: e.clientX, pos: x, moved: false, lastX: e.clientX, lastT: e.timeStamp, v: 0 };
+      // a press stops a strip that is still moving from the last flick or button
+      glide = null;
+      velocity = 0;
+    });
+    track.addEventListener('pointermove', function (e) {
+      if (!drag || e.pointerId !== drag.id) return;
+      if (!drag.moved) {
+        // the mouse button was released outside the strip before a drag began
+        if (e.pointerType === 'mouse' && !(e.buttons & 1)) { drag = null; wake(); return; }
+        if (Math.abs(e.clientX - drag.x0) < 6) return;
+        drag.moved = true;
+        dragging = true;
+        glide = null;
+        velocity = 0;
+        drag.x0 = e.clientX;
+        drag.pos = x;
+        reel.classList.add('reel--dragging');
+        try { track.setPointerCapture(drag.id); } catch (err) { /* the pointer is already gone */ }
+      }
+      var dt = e.timeStamp - drag.lastT;
+      if (dt > 0) drag.v = 0.7 * ((drag.lastX - e.clientX) / dt) + 0.3 * drag.v;
+      drag.lastX = e.clientX;
+      drag.lastT = e.timeStamp;
+      x = drag.pos - (e.clientX - drag.x0);
+      wake();
+    });
+    function endDrag(e) {
+      if (!drag || e.pointerId !== drag.id) return;
+      if (drag.moved) {
+        var now = performance.now();
+        var flick = e.type === 'pointerup' && e.timeStamp - drag.lastT < 80 && !reduceMotion.matches;
+        velocity = flick ? Math.max(-4, Math.min(4, drag.v)) : 0;
+        dragging = false;
+        noClickUntil = now + 350;   // the release at the end of a drag is not a click on a card
+        reel.classList.remove('reel--dragging');
+      }
+      restUntil = performance.now() + REST;
+      drag = null;
+      wake();
+    }
+    track.addEventListener('pointerup', endDrag);
+    track.addEventListener('pointercancel', endDrag);
+    track.addEventListener('lostpointercapture', endDrag);
+    track.addEventListener('click', function (e) {
+      if (performance.now() < noClickUntil) { e.preventDefault(); e.stopPropagation(); }
+    }, true);
+    track.addEventListener('dragstart', function (e) { e.preventDefault(); });
+
+    /* a sideways swipe on a touchpad, or Shift + mouse wheel */
+    track.addEventListener('wheel', function (e) {
+      if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
+      e.preventDefault();
+      glide = null;
+      velocity = 0;
+      x += e.deltaX * (e.deltaMode === 1 ? 32 : 1);
+      restUntil = performance.now() + REST;
+      wake();
+    }, { passive: false });
+
+    reel.addEventListener('pointerenter', function (e) { if (e.pointerType === 'mouse') hover = true; });
+    reel.addEventListener('pointerleave', function () { hover = false; wake(); });
+
+    /* keyboard: Tab goes from card to card, the arrow keys too; the card with focus moves to the middle */
+    function focusVisible(el) {
+      try { return el.matches(':focus-visible'); } catch (err) { return true; }
+    }
+    track.addEventListener('focusin', function (e) {
+      var item = e.target.closest && e.target.closest('.reel__item');
+      var j = items.indexOf(item);
+      if (j < 0 || !focusVisible(e.target)) return;
+      focusIn = true;
+      track.scrollLeft = 0;   // the browser may have scrolled the strip to show the card
+      centre(j);
+    });
+    track.addEventListener('focusout', function (e) {
+      if (e.relatedTarget && track.contains(e.relatedTarget)) return;
+      focusIn = false;
+      wake();
+    });
+    track.addEventListener('keydown', function (e) {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      var item = e.target.closest && e.target.closest('.reel__item');
+      var j = originals.indexOf(item);
+      if (j < 0) return;
+      e.preventDefault();
+      var next = originals[(j + (e.key === 'ArrowRight' ? 1 : count - 1)) % count].querySelector('a');
+      if (next) next.focus({ preventScroll: true });
+    });
+
+    if (nav) {
+      nav.hidden = false;
+      nav.querySelector('[data-reel-prev]').addEventListener('click', function () { page(-1); });
+      nav.querySelector('[data-reel-next]').addEventListener('click', function () { page(1); });
+      stopBtn.addEventListener('click', function () {
+        stopped = !stopped;
+        stopBtn.setAttribute('aria-pressed', String(stopped));
+        wake();
+      });
+      stopBtn.hidden = reduceMotion.matches;   // nothing moves by itself then
+    }
+
+    function layout() {
+      measure();
+      draw();
+      wake();
+    }
+    reel.classList.add('reel--live');
+    track.scrollLeft = 0;
+    layout();
+    var queued = false;
+    window.addEventListener('resize', function () {
+      if (queued) return;
+      queued = true;
+      requestAnimationFrame(function () { queued = false; if (reel.clientWidth !== width || originals[0].offsetWidth !== cardW) layout(); });
+    });
+    reduceMotion.addEventListener('change', function () {
+      if (stopBtn) stopBtn.hidden = reduceMotion.matches;
+      glide = null;
+      velocity = 0;
+      layout();
+    });
+    document.addEventListener('visibilitychange', wake);
+    // The pictures are marked loading="lazy". A card that waits outside the edge of the strip does not
+    // count as "near the screen" for the browser, so its picture would only start to load when the card
+    // slides in. All pictures are therefore requested as soon as the strip itself comes near the screen.
+    function loadPictures() {
+      Array.prototype.forEach.call(track.querySelectorAll('img[loading="lazy"]'), function (img) {
+        img.setAttribute('loading', 'eager');
+      });
+    }
+    if ('IntersectionObserver' in window) {
+      new IntersectionObserver(function (entries) {
+        visible = entries[entries.length - 1].isIntersecting;
+        wake();
+      }, { rootMargin: '120px 0px' }).observe(reel);
+      var near = new IntersectionObserver(function (entries) {
+        if (!entries[entries.length - 1].isIntersecting) return;
+        near.disconnect();
+        loadPictures();
+      }, { rootMargin: '900px 0px' });
+      near.observe(reel);
+    } else {
+      loadPictures();
+    }
+    wake();
+
+    return {
+      // the strip stands still while a video plays
+      hold: function (on) {
+        held = on;
+        if (!on) restUntil = performance.now() + REST;
+        wake();
+      },
+      original: function (id) {
+        for (var i = 0; i < count; i++) {
+          var a = originals[i].querySelector('a');
+          if (a && a.getAttribute('data-clip') === id) return a;
+        }
+        return null;
+      }
+    };
   }
+
+  /* ---- TikTok player ----
+     A click on a card plays the video in a dialog on this page, in TikTok's own player
+     (https://developers.tiktok.com/doc/embed-player). Nothing is loaded from TikTok before that click.
+     Where the browser has no <dialog>, the card stays a normal link to the video on TikTok. */
+  function setupPlayer(reelApi) {
+    var dialog = document.querySelector('[data-player]');
+    if (!dialog || typeof dialog.showModal !== 'function') return;
+    var box = dialog.querySelector('[data-player-box]');
+    var titleEl = dialog.querySelector('[data-player-title]');
+    var linkEl = dialog.querySelector('[data-player-link]');
+    var openedId = '';
+
+    document.addEventListener('click', function (e) {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      var a = e.target.closest && e.target.closest('a[data-clip]');
+      if (!a) return;
+      var id = a.getAttribute('data-clip');
+      if (!/^\d{6,24}$/.test(id)) return;
+      e.preventDefault();
+      var titleNode = a.querySelector('.clip__title');
+      var title = titleNode ? titleNode.textContent : '';
+      var frame = document.createElement('iframe');
+      frame.title = dialog.getAttribute('data-frame-title') + (title ? ': ' + title : '');
+      frame.setAttribute('allow', 'autoplay; fullscreen; encrypted-media; picture-in-picture');
+      frame.setAttribute('allowfullscreen', '');
+      frame.src = 'https://www.tiktok.com/player/v1/' + id +
+        '?autoplay=1&rel=0&music_info=0&description=0&native_context_menu=0';
+      box.textContent = '';
+      box.appendChild(frame);
+      titleEl.textContent = title;
+      linkEl.href = a.href;
+      openedId = id;
+      if (reelApi) reelApi.hold(true);
+      dialog.showModal();
+    });
+    dialog.addEventListener('click', function (e) {
+      // a click on the dark area around the dialog lands on the dialog element itself
+      if (e.target === dialog) dialog.close();
+    });
+    dialog.querySelector('[data-player-close]').addEventListener('click', function () { dialog.close(); });
+    dialog.addEventListener('close', function () {
+      box.textContent = '';   // taking the frame away stops the video
+      if (!reelApi) return;
+      reelApi.hold(false);
+      var card = reelApi.original(openedId);
+      if (card) card.focus({ preventScroll: true });
+    });
+  }
+  setupPlayer(setupReel());
 
   renderStatus();
   setInterval(function () {

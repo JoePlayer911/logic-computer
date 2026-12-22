@@ -6,6 +6,7 @@ Each language gets its own static pages, so search engines can read all three:
   Indonesian (default) in the root folder, English in en/, Chinese in zh/.
 The pages read fine without JavaScript. Also writes sitemap.xml.
 """
+import hashlib
 import json
 from datetime import date
 from html import escape
@@ -29,12 +30,31 @@ STORY = ['lcd', 'keyboard', 'hinge', 'ram', 'ssd', 'thermal', 'mainboard', 'mous
 CALLOUTS = ['hinge', 'screws', 'battery', 'ram', 'ssd', 'cpu', 'fan', 'paste', 'switch']
 # strings that js/site.js and js/laptop.js need at run time
 RUNTIME = ['kb.count', 'status.open', 'status.closed', 'day.today', 'day.tomorrow', 'stage.error', 'lite.slow', 'lite.ready']
+# strings that only the loading screen of the home page needs
+RUNTIME_BOOT = ['boot.count', 'boot.done', 'boot.ready']
 
 THREE = '0.170.0'
 IMPORTMAP = json.dumps({'imports': {
     'three': f'https://cdn.jsdelivr.net/npm/three@{THREE}/build/three.module.min.js',
     'three/addons/': f'https://cdn.jsdelivr.net/npm/three@{THREE}/examples/jsm/',
 }})
+
+
+
+def asset_version():
+    """A short mark that changes whenever the stylesheet or a script changes.
+
+    Every page puts it behind the addresses of those files (css/site.css?v=...). A browser that still
+    holds the old files then fetches the new ones together with the new page, so a new page never runs
+    with an old stylesheet or an old script. Run the build again after a change to one of the files.
+    """
+    h = hashlib.sha1()
+    for rel in ('css/site.css', 'js/site.js', 'js/laptop.js'):
+        h.update((ROOT / rel).read_bytes().replace(b'\r\n', b'\n'))
+    return h.hexdigest()[:8]
+
+
+VERSION = asset_version()
 
 L = 'id'   # language of the page being built
 A = ''     # path from the page to the site root ('' or '../')
@@ -166,18 +186,34 @@ SPECULATION = json.dumps({'prefetch': [{
     'eagerness': 'moderate'}]}, separators=(',', ':'))
 
 
-def head(name, title, description, structured):
+def intro_script():
+    """Runs before the first paint of the home page and decides whether the loading screen shows.
+
+    The loading screen shows on a fresh visit. It does not show on a slow connection (there the light
+    version comes at once), for a link to one chapter (#...), for a visitor who comes from another
+    page of this site, or for search engine robots. Adding ?intro to the address always shows it.
+    """
+    return ("(function(d){var c='js';try{var n=navigator.connection,"
+            "s=n&&(n.saveData||/(^|-)2g$/.test(n.effectiveType||'')),"
+            "f=/[?&]intro\\b/.test(location.search),"
+            "b=/bot|crawl|spider|slurp|lighthouse|headless/i.test(navigator.userAgent);"
+            "if(f||(!s&&!b&&!location.hash&&document.referrer.indexOf(" + json.dumps(BASE) + ")!==0))c+=' intro'}"
+            "catch(e){}d.className=c})(document.documentElement);")
+
+
+def head(name, title, description, structured, intro=False):
     alternates = '\n'.join(
         f'<link rel="alternate" hreflang="{HTML_LANG[x]}" href="{absolute(x, name)}">' for x in LANGS)
-    runtime = {k: raw(k) for k in RUNTIME}
+    runtime = {k: raw(k) for k in RUNTIME + (RUNTIME_BOOT if intro else [])}
     runtime['days'] = STRINGS['days'][L]
     runtime_json = json.dumps(runtime, ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/')
+    first_script = intro_script() if intro else "document.documentElement.className = 'js';"
     return f'''<!DOCTYPE html>
 <html lang="{HTML_LANG[L]}" data-lang="{L}" class="no-js">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<script>document.documentElement.className = 'js';</script>
+<script>{first_script}</script>
 <title>{escape(title)}</title>
 <meta name="description" content="{escape(description)}">
 <link rel="canonical" href="{absolute(L, name)}">
@@ -196,11 +232,11 @@ def head(name, title, description, structured):
 <meta name="theme-color" content="#07080b">
 <link rel="icon" href="{A}favicon.ico">
 <link rel="preload" href="{A}assets/fonts/unbounded-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="{A}css/site.css">
+<link rel="stylesheet" href="{A}css/site.css?v={VERSION}">
 <script type="importmap">{IMPORTMAP}</script>
 <script type="speculationrules">{SPECULATION}</script>
 {structured}<script type="application/json" id="i18n">{runtime_json}</script>
-<script src="{A}js/site.js" defer></script>
+<script src="{A}js/site.js?v={VERSION}" defer></script>
 </head>
 '''
 
@@ -279,16 +315,167 @@ def contact_buttons():
     return f'<a class="btn btn--call" href="{escape(wa_url())}" rel="noopener">{t("wa")}</a> {call_button()}'
 
 
+# ---------------- loading screen (home page) ----------------
+# A laptop cover seen from above, on the blue repair mat. The drawing is 640 x 420 units.
+# The visitor tightens the 8 screws while the 3D view loads (see "loading screen" in js/site.js).
+SCREWS = [(84, 74), (320, 66), (556, 74), (80, 210), (560, 210), (84, 346), (320, 354), (556, 346)]
+
+
+def _slots(x0, n):
+    return ''.join(f'<rect x="{x0 + i * 11}" y="120" width="5" height="26" rx="2.5"/>' for i in range(n))
+
+
+def _dots(x0, y0, cols, rows):
+    return ''.join(f'<circle cx="{x0 + col * 8}" cy="{y0 + row * 8}" r="1.9"/>' for row in range(rows) for col in range(cols))
+
+
+def _grid():
+    return (''.join(f'<path d="M{x} 0V420"/>' for x in range(40, 640, 40))
+            + ''.join(f'<path d="M0 {y}H640"/>' for y in range(30, 420, 40)))
+
+
+def _grooves():
+    return ''.join(f'<path d="M50 14v15" transform="rotate({i * 60} 50 50)"/>' for i in range(6))
+
+
+BOOT_MAT = ('<rect width="640" height="420" rx="20" fill="#1c3373"/>'
+            f'<g stroke="#fff" stroke-opacity=".07">{_grid()}</g>'
+            '<rect x="1" y="1" width="638" height="418" rx="19" fill="none" stroke="#6f8ae0" stroke-opacity=".45" stroke-width="2"/>'
+            '<rect class="boot__shade" x="52" y="46" width="552" height="352" rx="28" fill="#050916"/>')
+BOOT_COVER = ('<rect x="44" y="34" width="552" height="352" rx="26" fill="#171a21" stroke="#3d4352" stroke-width="2"/>'
+              '<rect x="53" y="43" width="534" height="334" rx="19" fill="none" stroke="#fff" stroke-opacity=".05" stroke-width="1.5"/>'
+              '<rect x="150" y="97" width="340" height="9" rx="4.5" fill="#0b0d12"/>'
+              f'<g fill="#090b0f">{_slots(134, 14)}{_slots(352, 14)}</g>'
+              '<rect x="236" y="174" width="168" height="112" rx="10" fill="#1c2029" stroke="#2e3340" stroke-width="1.5"/>'
+              '<path d="M306 286h28" stroke="#0b0d12" stroke-width="5" stroke-linecap="round"/>'
+              '<g stroke="#363c4a" stroke-width="3" stroke-linecap="round"><path d="M258 204h72"/><path d="M258 218h124"/><path d="M258 232h96"/></g>'
+              '<rect x="258" y="248" width="22" height="22" rx="4" fill="#3559c9"/><rect x="286" y="248" width="22" height="22" rx="4" fill="#f48c1b"/>'
+              f'<g fill="#090b0f">{_dots(120, 252, 9, 5)}{_dots(456, 252, 9, 5)}</g>'
+              '<rect x="110" y="316" width="104" height="10" rx="5" fill="#0b0d12"/><rect x="426" y="316" width="104" height="10" rx="5" fill="#0b0d12"/>')
+# the hole of one screw with its orange "still loose" ring, and the screw head; each drawing is 100 x 100 units
+BOOT_SEAT = ('<circle class="screw__ring" cx="50" cy="50" r="28" fill="none" stroke="#f48c1b" stroke-width="2.6" stroke-dasharray="5.2 5.2"/>'
+             '<circle cx="50" cy="50" r="22" fill="#06070a"/><circle cx="50" cy="50" r="22" fill="none" stroke="#2e3340" stroke-width="2"/>'
+             '<circle cx="47" cy="55" r="19" opacity=".5"/>')
+BOOT_HEAD = ('<circle cx="50" cy="50" r="19" fill="#c5cbd8"/><circle cx="50" cy="50" r="19" fill="none" stroke="#687083" stroke-width="2.6"/>'
+             '<circle cx="50" cy="50" r="13.5" fill="none" stroke="#eef1f6" stroke-width="1.4" opacity=".75"/>'
+             '<path d="M50 38.5v23M38.5 50h23" stroke="#272c37" stroke-width="5.6" stroke-linecap="round"/>')
+# the handle of a screwdriver, seen from above
+BOOT_DRIVER = ('<circle cx="50" cy="50" r="38" fill="#f48c1b"/><circle cx="50" cy="50" r="38" fill="none" stroke="#b9630c" stroke-width="3"/>'
+               f'<g stroke="#b9630c" stroke-width="7" stroke-linecap="round">{_grooves()}</g>'
+               '<circle cx="50" cy="50" r="15" fill="#ffd08a"/><circle cx="50" cy="50" r="15" fill="none" stroke="#b9630c" stroke-width="2"/>'
+               '<circle cx="50" cy="42" r="3.4" fill="#3559c9"/>')
+
+
+def boot():
+    screws = '\n'.join(
+        f'''        <button type="button" class="screw" data-screw aria-pressed="false" aria-label="{escape(raw('boot.screw').replace('{n}', str(i)))}" style="--x:{x / 6.4:.2f}%;--y:{y / 4.2:.2f}%">
+          <svg viewBox="0 0 100 100" aria-hidden="true">{BOOT_SEAT}</svg>
+          <svg class="screw__head" viewBox="0 0 100 100" aria-hidden="true">{BOOT_HEAD}</svg>
+        </button>''' for i, (x, y) in enumerate(SCREWS, 1))
+    return f'''<div class="boot" data-boot data-nosnippet role="dialog" aria-modal="true" aria-label="{t('boot.label')}" tabindex="-1">
+  <div class="boot__inner">
+    <p class="boot__brand"><img src="{A}assets/logic-mark.svg" alt="" width="30" height="31"><span>Logic Computer</span></p>
+    <p class="boot__title">{t('boot.title')}</p>
+    <div class="boot__bench">
+      <svg class="boot__mat" viewBox="0 0 640 420" aria-hidden="true">{BOOT_MAT}</svg>
+      <div class="boot__lid">
+        <svg class="boot__cover" viewBox="0 0 640 420" aria-hidden="true">{BOOT_COVER}</svg>
+        <span class="boot__shine" aria-hidden="true"></span>
+{screws}
+        <span class="boot__driver" data-boot-driver aria-hidden="true"><svg viewBox="0 0 100 100">{BOOT_DRIVER}</svg></span>
+      </div>
+    </div>
+    <p class="boot__count" data-boot-count aria-live="polite"></p>
+    <p class="boot__status"><span data-boot-status>{t('stage.loading')}</span><span class="boot__bar" aria-hidden="true"></span></p>
+    <p class="boot__actions">
+      <button type="button" class="btn btn--quiet" data-boot-again hidden>{t('boot.again')}</button>
+      <button type="button" class="btn btn--quiet" data-boot-skip>{t('boot.skip')}</button>
+    </p>
+  </div>
+</div>
+'''
+
+
+# ---------------- TikTok videos ----------------
+MONTHS = {
+    'id': ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'],
+    'en': ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
+}
+
+
+def long_date(iso):
+    y, m, d = (int(x) for x in iso.split('-'))
+    return f'{y}年{m}月{d}日' if L == 'zh' else f'{d} {MONTHS[L][m - 1]} {y}'
+
+
+def views_text(n):
+    """A view count in short form, rounded down: 300600 -> 300,6 rb (id), 300.6K (en), 30万 (zh)."""
+    def short(unit):
+        whole, tenth = divmod(n // (unit // 10), 10)
+        return f'{whole}.{tenth}' if tenth else str(whole)
+    if L == 'zh':
+        return short(10000) + '万' if n >= 10000 else str(n)
+    if n < 1000:
+        return str(n)
+    big = n >= 1_000_000
+    text = short(1_000_000 if big else 1000)
+    if L == 'id':
+        return text.replace('.', ',') + (' jt' if big else ' rb')
+    return text + ('M' if big else 'K')
+
+
+def _icon(d, cls=''):
+    return (f'<svg{cls} viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="{d}" fill="none" '
+            'stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>')
+
+
+VIEWS_ICON = '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M4 2.5v11l9-5.5z" fill="currentColor"/></svg>'
+ICON_PREV = _icon('M14.5 5.5 8 12l6.5 6.5')
+ICON_NEXT = _icon('M9.5 5.5 16 12l-6.5 6.5')
+ICON_STOP = _icon('M9 6v12M15 6v12', ' class="i-stop"')
+ICON_GO = _icon('M8.5 6v12l9.5-6z', ' class="i-go"')
+
+
 def tiktok_section():
-    url, handle = CONTACT['tiktok'], CONTACT['tiktokHandle']
-    # TikTok's own creator embed. js/site.js loads TikTok's script only when this part is
-    # close to the screen and the full version is shown; without it the link still works.
+    url = CONTACT['tiktok']
+    data = SITE['tiktok']
+    # One card per video, most watched first (content/site.json "tiktok"; the pictures are in assets/tiktok/).
+    # Without JavaScript the list scrolls sideways and a card opens the video on TikTok.
+    # js/site.js turns the list into a strip without an end and plays a video in a dialog on the page.
+    cards = '\n'.join(f'''        <li class="reel__item">
+          <a class="clip" href="{url}/video/{v['id']}" rel="noopener" data-clip="{v['id']}" draggable="false">
+            <img src="{A}assets/tiktok/{v['id']}.webp" alt="" width="432" height="768" loading="lazy" decoding="async" draggable="false">
+            <span class="clip__text">
+              <span class="clip__title" lang="id">{escape(v['title'])}</span>
+              <span class="clip__views">{VIEWS_ICON}{views_text(v['views'])}<span class="sr-only"> {t('tiktok.views')}</span></span>
+            </span>
+          </a>
+        </li>''' for v in data['videos'])
     return f'''  <section class="social" id="tiktok">
     <h2>{t('tiktok.title')}</h2>
-    <blockquote class="tiktok-embed" cite="{url}" data-unique-id="{handle}" data-embed-type="creator" style="max-width: 780px; min-width: 288px;">
-      <section><a href="{url}?refer=creator_embed" rel="noopener">@{handle}</a></section>
-    </blockquote>
+    <p class="social__lead">{t('tiktok.lead')}</p>
+    <div class="reel" data-reel>
+      <ul class="reel__track" data-reel-track aria-label="{t('tiktok.list')}">
+{cards}
+      </ul>
+      <div class="reel__nav" data-reel-nav hidden>
+        <button type="button" class="reel__btn" data-reel-prev aria-label="{t('tiktok.prev')}">{ICON_PREV}</button>
+        <button type="button" class="reel__btn" data-reel-stop aria-pressed="false" aria-label="{t('tiktok.stop')}">{ICON_STOP}{ICON_GO}</button>
+        <button type="button" class="reel__btn" data-reel-next aria-label="{t('tiktok.next')}">{ICON_NEXT}</button>
+      </div>
+    </div>
+    <p class="social__note">{t('tiktok.asof').replace('{date}', long_date(data['asOf']))}</p>
     <p><a class="btn btn--quiet" href="{url}" rel="noopener">{t('tiktok.link')}</a></p>
+    <dialog class="player" data-player aria-labelledby="player-title" data-frame-title="{t('tiktok.player')}">
+      <div class="player__inner">
+        <div class="player__box" data-player-box></div>
+        <p class="player__title" id="player-title" data-player-title lang="id"></p>
+        <p class="player__actions">
+          <a class="btn btn--quiet" data-player-link href="{url}" rel="noopener" target="_blank">{t('tiktok.open')}</a>
+          <button type="button" class="btn btn--call" data-player-close>{t('tiktok.close')}</button>
+        </p>
+      </div>
+    </dialog>
   </section>
 '''
 
@@ -373,8 +560,8 @@ def faq_section():
 
 def build_home():
     name = 'index.html'
-    parts = [head(name, raw('title.home'), raw('desc.home'), ld(business()) + ld(faq_ld())),
-             '<body class="page-home">\n', header(name), stage('story')]
+    parts = [head(name, raw('title.home'), raw('desc.home'), ld(business()) + ld(faq_ld()), intro=True),
+             '<body class="page-home">\n', boot(), header(name), stage('story')]
     rail = '\n'.join(f'    <li><a href="#{k}" data-rail="{k}">{svc(k, "short")}</a></li>' for k in STORY)
     parts.append(f'''<nav class="rail" aria-label="{t('nav.services')}">
   <ol>

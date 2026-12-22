@@ -867,6 +867,96 @@
    "id": "Buka @afuk_si_dokter_kaspersky di TikTok",
    "en": "Open @afuk_si_dokter_kaspersky on TikTok",
    "zh": "在 TikTok 打开 @afuk_si_dokter_kaspersky"
+  },
+  "tiktok.lead": {
+   "id": "Video dari akun kami, urut dari yang paling banyak ditonton.",
+   "en": "Videos from our account, most watched first.",
+   "zh": "来自我们账号的视频，按观看次数排序。"
+  },
+  "tiktok.list": {
+   "id": "Video TikTok Logic Computer",
+   "en": "Logic Computer videos on TikTok",
+   "zh": "Logic Computer 的 TikTok 视频"
+  },
+  "tiktok.views": {
+   "id": "tayangan",
+   "en": "views",
+   "zh": "次观看"
+  },
+  "tiktok.asof": {
+   "id": "Jumlah tayangan per {date}.",
+   "en": "View counts as of {date}.",
+   "zh": "观看次数截至 {date}。"
+  },
+  "tiktok.prev": {
+   "id": "Video sebelumnya",
+   "en": "Previous videos",
+   "zh": "上一组视频"
+  },
+  "tiktok.next": {
+   "id": "Video berikutnya",
+   "en": "Next videos",
+   "zh": "下一组视频"
+  },
+  "tiktok.stop": {
+   "id": "Hentikan gerakan",
+   "en": "Stop the motion",
+   "zh": "停止滚动"
+  },
+  "tiktok.player": {
+   "id": "Pemutar video TikTok",
+   "en": "TikTok video player",
+   "zh": "TikTok 视频播放器"
+  },
+  "tiktok.open": {
+   "id": "Buka di TikTok",
+   "en": "Open on TikTok",
+   "zh": "在 TikTok 打开"
+  },
+  "tiktok.close": {
+   "id": "Tutup",
+   "en": "Close",
+   "zh": "关闭"
+  },
+  "boot.label": {
+   "id": "Memuat",
+   "en": "Loading",
+   "zh": "加载中"
+  },
+  "boot.title": {
+   "id": "Sambil menunggu, kencangkan sekrupnya.",
+   "en": "While you wait, tighten the screws.",
+   "zh": "等待的时候，把螺丝拧紧吧。"
+  },
+  "boot.screw": {
+   "id": "Sekrup {n}",
+   "en": "Screw {n}",
+   "zh": "螺丝 {n}"
+  },
+  "boot.count": {
+   "id": "{n} dari {total} sekrup kencang",
+   "en": "{n} of {total} screws tight",
+   "zh": "已拧紧 {n}/{total} 颗螺丝"
+  },
+  "boot.done": {
+   "id": "Semua sekrup kencang dalam {time} detik.",
+   "en": "All screws tight in {time} seconds.",
+   "zh": "{time} 秒拧紧了全部螺丝。"
+  },
+  "boot.again": {
+   "id": "Kendurkan dan ulangi",
+   "en": "Loosen and go again",
+   "zh": "松开再来一次"
+  },
+  "boot.ready": {
+   "id": "Siap.",
+   "en": "Ready.",
+   "zh": "准备好了。"
+  },
+  "boot.skip": {
+   "id": "Lewati ke versi ringan",
+   "en": "Skip to the light version",
+   "zh": "跳过，进入简易版"
   }
  },
  "contact": {
@@ -926,5 +1016,60 @@
   "whatsapp": "6285103641188",
   "tiktok": "https://www.tiktok.com/@afuk_si_dokter_kaspersky",
   "tiktokHandle": "afuk_si_dokter_kaspersky"
+ },
+ "tiktok": {
+  "asOf": "2026-12-22",
+  "videos": [
+   {
+    "id": "7583367414017035540",
+    "views": 300600,
+    "title": "Tips sembuhkan Windows"
+   },
+   {
+    "id": "7582624896040127765",
+    "views": 141300,
+    "title": "Suara speaker laptop pecah. Penyebab: cone speaker keropos"
+   },
+   {
+    "id": "7586159405813583125",
+    "views": 114900,
+    "title": "Manajemen resiko file terkunci"
+   },
+   {
+    "id": "7719945367374138644",
+    "views": 6671,
+    "title": "Membuat flashdisk kebal virus"
+   },
+   {
+    "id": "7717924802178370837",
+    "views": 555,
+    "title": "Laptop lemot parah akibat CPU speed terkunci? Wajib cek ini!"
+   },
+   {
+    "id": "7718753713648684309",
+    "views": 342,
+    "title": "Cara mengetahui kondisi SSD/HDD dengan cepat"
+   },
+   {
+    "id": "7721720986109742357",
+    "views": 283,
+    "title": "Repair mouse double click"
+   },
+   {
+    "id": "7720999040309120262",
+    "views": 246,
+    "title": "Drive C mu penuh? Wajib cek ini!"
+   },
+   {
+    "id": "7720653872129248532",
+    "views": 201,
+    "title": "Tips mempercepat Windows yang lemot tanpa install ulang"
+   },
+   {
+    "id": "7719168338055974165",
+    "views": 193,
+    "title": "Laptopmu sering panas? Berikut tips mendinginkan laptopmu"
+   }
+  ]
  }
 }

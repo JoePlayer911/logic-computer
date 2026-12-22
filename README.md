@@ -9,17 +9,18 @@ Each language has its own pages: Indonesian in the root folder, English in `en/`
 ## Files
 
 - `index.html`, the 8 service pages, `en/`, `zh/` and `sitemap.xml` are generated. Do not edit them by hand.
-- `content/site.json` holds all text in Indonesian (`id`, the default), English (`en`) and Chinese (`zh`), plus the address, phone number and opening hours.
-- `tools/build.py` writes the HTML pages and `sitemap.xml` from `content/site.json`. After a text change, run:
+- `content/site.json` holds all text in Indonesian (`id`, the default), English (`en`) and Chinese (`zh`), plus the address, phone number, opening hours and the list of TikTok videos.
+- `tools/build.py` writes the HTML pages and `sitemap.xml` from `content/site.json`. It also puts a version mark behind the addresses of `css/site.css` and `js/site.js` (`?v=...`), so that a browser does not use old copies of them with a new page. After a change to the text, the stylesheet or a script, run:
 
   ```
   python -X utf8 tools/build.py
   ```
 
-- `js/site.js`: language links, open/closed status (Asia/Jakarta time), chapter list, light version, loading of the 3D view.
+- `js/site.js`: language links, open/closed status (Asia/Jakarta time), chapter list, light version, loading screen, loading of the 3D view, the strip of TikTok videos and its player.
 - `js/laptop.js`: the 3D scene (three.js 0.170 from the jsDelivr CDN, no build step).
 - `css/site.css`: all styles.
 - `assets/fonts/`: Unbounded (SIL Open Font License, see `OFL.txt`).
+- `assets/tiktok/`: one cover picture for each TikTok video on the home page (WebP, 432 x 768), named after the video id.
 
 ## Hosting
 
@@ -30,6 +31,22 @@ GitHub Pages serves the site from the `main` branch, root folder. All links are 
 - Every page has a title, description, canonical link, links to its other languages (hreflang) and schema.org data: LocalBusiness with the services and opening hours, an FAQ on the home page, Service and breadcrumb data on each service page.
 - `assets/og.png` is the preview image for search results and chat apps.
 - Submit `sitemap.xml` in Google Search Console. A `robots.txt` only works at the root of a domain, so this site has none while it lives under `/logic-computer/`.
+
+## TikTok videos
+
+- The home page shows the videos listed under `tiktok.videos` in `content/site.json`, in that order. Each entry has the video `id` (the number at the end of the video's address on TikTok), its view count `views` and a `title`. `tiktok.asOf` is the date of the view counts; the page prints that date.
+- The view counts do not update by themselves. To change the list: edit `content/site.json`, save the cover of each new video as `assets/tiktok/<id>.webp` (upright, 432 x 768), and run the build.
+- The list of 22 December 2026 holds the 10 most viewed of the 13 videos that TikTok's public embed page of the account showed on that day (the 3 pinned videos and the 10 newest). It was not compared with the complete list of the account.
+- Two covers are blurred where the picture showed the file names of a private Windows desktop: all of `7718753713648684309.webp`, and the icon rows of `7719168338055974165.webp`. Check a new cover for such names before it goes into the repository.
+- The cards sit on a strip without an end that moves slowly by itself. It can be dragged, moved with the two arrow buttons, and stopped with the button between them. It stands still under the mouse pointer, while a card has keyboard focus, while a video plays, and when the system asks for less motion.
+- A click on a card plays the video in a dialog on the page, in TikTok's embed player (`https://www.tiktok.com/player/v1/<id>`). Nothing is loaded from TikTok before that click. Without JavaScript the cards are plain links to TikTok.
+
+## Loading screen
+
+- A fresh visit to a home page starts with a loading screen: a laptop cover with 8 screws, which the visitor can tighten while the 3D view loads. When the 3D view is ready, the screws that are still loose turn tight by themselves and the loading screen opens to the page.
+- The loading screen is not shown for a link to a chapter (`#...`), for a visitor who comes from another page of this site, with data saver or a 2G connection (the light version comes at once), for search engine robots, and on the service pages.
+- The 5-second rule of the light version still holds. A visitor who does not touch the loading screen gets the light version after 5 seconds. While the visitor tightens screws, the loading screen stays, and the light version comes 5 seconds after the last tap. "Lewati ke versi ringan" goes to the light version at once.
+- To see it again, add `?intro` to the address. `?intro=stay` also keeps it open until all 8 screws are tight, which helps to try the screws on a fast connection.
 
 ## Notes
 

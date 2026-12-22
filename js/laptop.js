@@ -1615,6 +1615,9 @@ export function mount(stage, site) {
   if (mode === 'story') new ResizeObserver(() => { measure(); dirty = true; }).observe(document.body);
   window.addEventListener('scroll', () => { dirty = true; }, { passive: true });
   reduce.addEventListener('change', () => { dirty = true; });
+  // The loading screen of the home page (js/site.js) has just opened: play the "lights on" opening
+  // again from its start, so the visitor sees all of it.
+  document.addEventListener('logic:reveal', () => { introStart = performance.now(); dirty = true; });
 
   resize();
   if (mode === 'story') { measure(); fTarget = scrollF(); fShown = fTarget; }
