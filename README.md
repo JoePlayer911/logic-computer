@@ -50,6 +50,15 @@ GitHub Pages serves the site from the `main` branch, root folder. All links are 
 - A visitor who does not touch the loading screen gets the light version after 5 seconds on a phone or tablet, and after 15 seconds on a PC. While the visitor tightens screws, the loading screen stays, and the light version comes 5 seconds after the last tap at the earliest. "Lewati ke versi ringan" goes to the light version at once.
 - To see it again, add `?intro` to the address. `?intro=stay` also keeps it open until all 8 screws are tight, which helps to try the screws on a fast connection.
 
+## Text cards
+
+- On a screen at least 900 px wide, while the 3D view runs, the text of a service step on the home page sits in a card that hangs on the part that the text is about. The card shows the name of the part, the sentence of the step and the link "Detail layanan". The card takes the place of the name bubble of that part. For each of these steps the picture is moved sideways, so that the part and its card sit in the middle of the window.
+- The top of the page, the step "Bagian dalam" and "Lokasi dan jam buka" keep their text at the left.
+- On a narrower screen, in the light version and without JavaScript the text stays in the page, with the step number and the heading.
+- `CARDS` in `tools/build.py` says which steps have a card and which name the card shows (a `callout.*` string in `content/site.json`). A service in `content/site.json` can have a `card` sentence; the home page then shows that sentence instead of `line`. The service page, the page description and the schema.org data keep `line`.
+- `ctx.cards` in `js/laptop.js` says where each card hangs (`pin`), which parts must stay in view (`focus`) and which name bubble the card replaces (`hides`). `solveCards` works out the sideways move of the picture for each step and stores it as the value `vx` of the step. `layoutCards` puts each card at its part on every drawing. The styles are under "text cards" in `css/site.css`.
+- A card shows only while the model stands at its step, so two cards never show together. When the Tab key puts the focus on a link in a card that is not on screen, the page goes to the step of that card.
+
 ## Notes
 
 - Light version: if the 3D view is not ready after 5 seconds (or the browser asks to save data), the page switches to a plain layout. The 3D view keeps loading, and a bar offers "Ganti ke website lengkap" when it is ready. That change fades the layout over (where the browser has view transitions) and the 3D view plays its opening.

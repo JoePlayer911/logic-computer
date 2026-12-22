@@ -28,6 +28,12 @@ OG_LOCALE = {'id': 'id_ID', 'en': 'en_US', 'zh': 'zh_CN'}
 LANG_NAMES = {'id': 'Bahasa Indonesia', 'en': 'English', 'zh': '中文'}
 STORY = ['lcd', 'keyboard', 'hinge', 'ram', 'ssd', 'thermal', 'mainboard', 'mouse']
 CALLOUTS = ['hinge', 'screws', 'battery', 'ram', 'ssd', 'cpu', 'fan', 'paste', 'switch']
+# Steps of the home page whose text sits in a card at the part it is about. That is so on a wide screen
+# while the 3D view runs (js/laptop.js and css/site.css, "text cards"); elsewhere the text stays in the
+# page flow. Value: the string with the name of the part, shown as the first line of the card.
+CARDS = {'lcd': 'callout.screen', 'keyboard': 'callout.keyboard', 'hinge': 'callout.hinge', 'ram': 'callout.ram',
+         'ssd': 'callout.ssd', 'thermal': 'callout.cpu', 'paste': 'callout.paste', 'board': 'callout.board',
+         'mouse': 'callout.switch', 'mousefix': 'callout.switch'}
 # strings that js/site.js and js/laptop.js need at run time
 RUNTIME = ['kb.count', 'status.open', 'status.closed', 'day.today', 'day.tomorrow', 'stage.error', 'lite.slow', 'lite.ready']
 # strings that only the loading screen of the home page needs
@@ -518,30 +524,42 @@ def keyboard_tester():
         </div>'''
 
 
-def more(k):
-    return f'<p><a class="more" href="{link(L, BY_KEY[k]["slug"] + ".html")}">{t("details")}</a></p>'
+def more(k, card_only=False):
+    """Link to the page of a service. card_only: the link shows only where the text is a card."""
+    cls = ' class="only-card"' if card_only else ''
+    return f'<p{cls}><a class="more" href="{link(L, BY_KEY[k]["slug"] + ".html")}">{t("details")}</a></p>'
 
 
 def beat(step, inner):
-    return f'''    <div class="beat" data-step="{step}">
+    card = CARDS.get(step)
+    attr = ' data-card' if card else ''
+    # the name of the part: the first line of the card. A screen reader gets the heading of the step instead.
+    part = f'        <p class="panel__part" aria-hidden="true">{t(card)}</p>\n' if card else ''
+    return f'''    <div class="beat" data-step="{step}"{attr}>
       <div class="panel">
-{inner}
+{part}{inner}
       </div>
     </div>
 '''
 
 
 def chapter(num, k):
+    s = BY_KEY[k]
+    # the sentence of the home page: "card" where a service has one, else its "line"
+    sentence = escape(s.get('card', s['line'])[L])
     head_ = f'''        <p class="panel__num">{num:02d}</p>
         <h2>{svc(k, 'name')}</h2>
-        <p>{svc(k, 'line')}</p>'''
+        <p>{sentence}</p>'''
+    # A chapter with two steps has its link in the second step. As cards the two steps show one at a
+    # time, so the first card gets the link too (only-card).
+    first_link = chr(10) + '        ' + more(k, card_only=True)
     if k == 'thermal':
         return f'''  <section class="chapter chapter--double" id="thermal">
-{beat('thermal', head_ + chr(10) + f'        <p class="panel__note">{t("thermal.note")}</p>')}{beat('paste', f'        <p>{t("thermal.after")}</p>' + chr(10) + '        ' + more(k))}  </section>
+{beat('thermal', head_ + chr(10) + f'        <p class="panel__note">{t("thermal.note")}</p>' + first_link)}{beat('paste', f'        <p>{t("thermal.after")}</p>' + chr(10) + '        ' + more(k))}  </section>
 '''
     if k == 'mouse':
         return f'''  <section class="chapter chapter--double" id="mouse">
-{beat('mouse', head_)}{beat('mousefix', f'        <p>{t("mouse.after")}</p>' + chr(10) + '        ' + more(k))}  </section>
+{beat('mouse', head_ + first_link)}{beat('mousefix', f'        <p>{t("mouse.after")}</p>' + chr(10) + '        ' + more(k))}  </section>
 '''
     step = 'board' if k == 'mainboard' else k
     extra = keyboard_tester() if k == 'keyboard' else ''

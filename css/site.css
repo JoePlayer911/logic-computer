@@ -551,6 +551,51 @@ a:hover { color: var(--paper); }
   }
 }
 
+/* ---- text cards (home page, wide screens, while the 3D view runs) ----
+   The text of a service step sits in a card that hangs on the part it is about, where the name bubble
+   was. js/laptop.js ("text cards") puts the class "cards" on <html> once the 3D view runs, and on every
+   drawing it writes the place (--cx, --cy, in px) and the opacity (--co) of each card. Below 900 px, in
+   the light version and without JavaScript the text stays in the page flow, with its heading.
+   The long selectors are needed: they must win over the rule that fades a panel in with the scroll. */
+.panel__part, .only-card { display: none; }
+@media (min-width: 900px) {
+  /* the dark side behind the text at the left fades out while a card shows (--veil, from js/laptop.js) */
+  html.cards:not(.lite) .stage--story::after { opacity: var(--veil, 1); }
+  html.cards:not(.lite) .page-home .chapter .beat[data-card] .panel {
+    position: fixed; left: 0; top: 0;
+    width: 19rem; max-width: none; padding: 0 14px 13px;
+    font-size: 1rem; line-height: 1.5; color: #d5dbe8;
+    background: rgba(7 8 11 / 0.88); border: 1px solid var(--line); border-radius: 4px 8px 8px 8px;
+    box-shadow: 0 12px 32px rgba(0 0 0 / 0.5);
+    transform: translate(calc(var(--cx, 0) * 1px), calc(var(--cy, 0) * 1px));
+    opacity: var(--co, 0); pointer-events: none;
+    animation: none;
+  }
+  html.cards:not(.lite) .page-home .chapter .beat[data-card] .panel.is-on { pointer-events: auto; }
+  /* the line from the part to the card, as on a name bubble; not while the card had to leave its pin */
+  html.cards:not(.lite) .page-home .chapter .beat[data-card] .panel::before {
+    content: ""; position: absolute; right: 100%; top: 12.5px; width: 18px; height: 1.5px; background: var(--orange);
+  }
+  html.cards:not(.lite) .page-home .chapter .beat[data-card] .panel.is-moved::before { display: none; }
+  /* first line: the name of the part, with the look of a name bubble */
+  html.cards:not(.lite) .page-home .chapter .beat[data-card] .panel__part {
+    display: block; margin: 0 -14px 9px; padding: 3px 14px;
+    font-size: 0.82rem; font-weight: 600; line-height: 1.6; color: var(--paper);
+    border-bottom: 1px solid var(--line);
+  }
+  /* the step number and the heading stay in the page for screen readers and search engines */
+  html.cards:not(.lite) .page-home .chapter .beat[data-card] .panel :is(.panel__num, h2) {
+    position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
+    overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+  }
+  html.cards:not(.lite) .page-home .chapter .beat[data-card] .panel p { margin-bottom: 0.55em; }
+  html.cards:not(.lite) .page-home .chapter .beat[data-card] .panel .panel__note { font-size: 0.82rem; }
+  html.cards:not(.lite) .page-home .chapter .beat[data-card] .panel .only-card { display: block; }
+  html.cards:not(.lite) .page-home .chapter .beat[data-card] .panel .tester { margin: 0 0 0.7em; }
+  html.cards:not(.lite) .page-home .chapter .beat[data-card] .panel .tester .btn { padding: 8px 14px; font-size: 0.9rem; }
+  html.cards:not(.lite) .page-home .chapter .beat[data-card] .panel > :last-child { margin-bottom: 0; }
+}
+
 /* ---- light version (slow connection, no WebGL) and pages without JavaScript ---- */
 :is(.lite, .no-js) .stage,
 :is(.lite, .no-js) .rail,

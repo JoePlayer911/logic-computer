@@ -180,6 +180,11 @@
     "en": "More RAM, so more apps can run at once.",
     "zh": "加装内存，同时运行更多程序。"
    },
+   "card": {
+    "id": "RAM rusak atau mau tambah? Kami bisa kerjakan.",
+    "en": "Faulty RAM, or want more? We can do it.",
+    "zh": "内存坏了，或想加装内存？我们都能处理。"
+   },
    "intro": {
     "id": "Tingkatkan performa perangkat Anda dengan upgrade RAM profesional di Pusat Servis Komputer Logic.",
     "en": "Enhance your device performance with a professional RAM upgrade at Logic Computer Service Center.",
@@ -722,6 +727,21 @@
    "id": "Baterai",
    "en": "Battery",
    "zh": "电池"
+  },
+  "callout.screen": {
+   "id": "Layar",
+   "en": "Screen",
+   "zh": "屏幕"
+  },
+  "callout.keyboard": {
+   "id": "Keyboard",
+   "en": "Keyboard",
+   "zh": "键盘"
+  },
+  "callout.board": {
+   "id": "Mainboard",
+   "en": "Mainboard",
+   "zh": "主板"
   },
   "footer": {
    "id": "© Logic Computer, Yogyakarta",

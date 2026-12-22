@@ -26,6 +26,10 @@ const BASE = {
   lid: 0, flip: 0, screws: 0, cover: 0, crack: 0, thermal: 0, heat: 0.2,
   cooler: 0, paste: 0, ram: 0, ramAway: 0, ssd: 0, flow: 0, lens: 0, missing: 0, bent: 0,
   mouseOpen: 0, mouseSw: 0,
+  // Home page, wide screens: how far the picture sits to the right, as a part of the window width.
+  // 0.2 leaves the left side to the text. A step with a text card gets its own value when the page
+  // starts and after every change of the window size (solveCards in mount).
+  vx: 0.2,
   screen: 'pattern', callouts: []
 };
 const NUM_KEYS = Object.keys(BASE).filter((k) => typeof BASE[k] === 'number');
@@ -107,6 +111,7 @@ function snapshot(st) {
   for (const p of NUM_KEYS) o[p] = st[p];
   o.screen = st.screen;
   o.callouts = st.t < 0.5 ? st.A.callouts : st.B.callouts;
+  o.beat = st.t < 0.5 ? st.A.beat : st.B.beat;
   return o;
 }
 
@@ -901,6 +906,38 @@ function buildScene(ctx) {
     dust.frustumCulled = false;
   }
 
+  /* Text cards (home page, wide screens; see "text cards" in mount). For each step with a card:
+     pin: the point of the model that the card hangs on.
+     focus: boxes that stay in view together with the card, each as [part, lowest corner, highest corner]
+            in the space of that part.
+     hides: the name bubble that the card stands in for. */
+  const pin = (parent, x, y, z) => {
+    const o = new THREE.Object3D();
+    o.position.set(x, y, z);
+    parent.add(o);
+    return o;
+  };
+  const DECK = [laptop, [-1.6, 0.05, -1.1], [1.6, 0.17, 1.1]];
+  const LID = [lid, [-1.6, 0, 0], [1.6, 0.07, 2.1]];
+  const MOUSE = [[mouse, [-0.3, 0, -0.5], [0.3, 0.2, 0.5]], [mouseShell, [-0.3, 0, -0.5], [0.3, 0.19, 0.5]]];
+  ctx.cards = {
+    lcd: { pin: pin(lid, 1.38, -0.002, 1.5), focus: [LID] }, // right edge of the screen
+    keyboard: { pin: pin(laptop, 0.45, 0.171, 0.1), focus: [DECK] }, // below the keys, on the palm rest
+    hinge: { pin: anchors.hinge, focus: [DECK, LID], hides: 'hinge' },
+    ram: { pin: pin(ram, 0.48, 0.006, 0.23), focus: [[ram, [-0.5, -0.006, 0.02], [0.5, 0.02, 0.44]]], hides: 'ram' }, // right end of the module
+    ssd: { pin: pin(ssd, 0.78, 0, 0), focus: [[ssd, [0, -0.011, -0.11], [0.8, 0.003, 0.11]]], hides: 'ssd' }, // far end of the card
+    // right edge of the cooler plate; the fan and the cooler stay in view
+    thermal: { pin: pin(guts, -0.08, 0.05, 0.35), focus: [[guts, [-1.31, 0, 0.14], [-0.07, 0.08, 0.76]]], hides: 'cpu' },
+    paste: {
+      pin: pin(guts, -0.18, 0.039, 0.35), // right edge of the paste
+      focus: [[cooler, [-0.85, 0, -0.15], [0.18, 0.055, 0.35]], [guts, [-0.46, 0.012, 0.14], [-0.04, 0.04, 0.56]]],
+      hides: 'paste'
+    },
+    board: { pin: pin(guts, 1.37, 0.012, -0.2), focus: [[guts, [-1.6, 0, -1.1], [1.6, 0.06, 1.1]]] }, // right edge of the board, above the ports
+    mouse: { pin: anchors.switch, focus: MOUSE, hides: 'switch' },
+    mousefix: { pin: anchors.switch, focus: MOUSE, hides: 'switch' }
+  };
+
   Object.assign(ctx.parts, { screenMat, legendMat, glowMat, powerMat, ringMat, scan, scanMat, scanLineMat, sparkMat, laptopShadow, beam, dust, mouseShell, oldSwitch, newSwitch, pivot, laptop, lid, cover, screws, cooler, blades, ram, ssd, pasteMat, keyMesh, keys, keyState, deck });
 }
 
@@ -1062,7 +1099,7 @@ export function mount(stage, site) {
   let anchorsY = [];
   if (mode === 'story') {
     beats = Array.from(document.querySelectorAll('[data-step]')).filter((el) => KF[el.dataset.step]);
-    seq = beats.map((el) => full(KF[el.dataset.step]));
+    seq = beats.map((el, i) => ({ ...full(KF[el.dataset.step]), beat: i }));
     if (!seq.length) seq = [full(KF.hero)];
   } else {
     const pair = SINGLE[stage.dataset.service] || SINGLE.lcd;
@@ -1095,6 +1132,12 @@ export function mount(stage, site) {
   }
 
   /* ---- sizes ---- */
+  const wide = window.matchMedia('(min-width: 900px)'); // the same limit as in css/site.css
+  let viewShift = null; // how far the picture is moved to the right now, in px (home page, wide screens)
+  function setShift(px) {
+    viewShift = px;
+    camera.setViewOffset(size.w, size.h, -px, 0, size.w, size.h);
+  }
   const size = { w: 1, h: 1 };
   let viewH = window.innerHeight;
   const PIXEL_BUDGET = 3.6e6; // drawn pixels on PC; large screens get a lower pixel ratio
@@ -1121,11 +1164,13 @@ export function mount(stage, site) {
     sizeLook();
     camera.aspect = w / h;
     const portrait = h > w;
-    if (mode === 'story' && w >= 900) camera.setViewOffset(w, h, -w * 0.2, 0, w, h);
-    else if (mode === 'story') camera.setViewOffset(w, h, 0, h * (portrait ? 0.22 : 0.17), w, h);
+    // Wide screens: the picture is moved sideways, by the value "vx" of the step (see apply).
+    // Narrow screens: the picture is moved up and the text sits below it.
+    if (mode === 'story' && wide.matches) setShift(viewShift === null ? BASE.vx * w : viewShift);
+    else if (mode === 'story') { viewShift = null; camera.setViewOffset(w, h, 0, h * (portrait ? 0.22 : 0.17), w, h); }
     else camera.clearViewOffset();
     camera.updateProjectionMatrix();
-    if (mode === 'story') measure();
+    if (mode === 'story') { measure(); measureCards(); }
     dirty = true;
   }
 
@@ -1246,6 +1291,129 @@ export function mount(stage, site) {
   const callouts = Array.from(stage.querySelectorAll('.callout')).map((el) => ({ el, name: el.dataset.anchor, obj: ctx.anchors[el.dataset.anchor] }));
   const wp = new THREE.Vector3();
 
+  /* ---- text cards (home page, wide screens) ----
+     On a wide screen the text of a service step sits in a card that hangs on the part it is about,
+     where the name bubble was (ctx.cards in buildScene says where). For such a step the picture is
+     moved sideways until the part and its card sit in the middle of the free width: solveCards works
+     that out per step and stores it as the value "vx" of the step. Steps with their text at the left
+     (top, "inside", location) keep the picture at the right. css/site.css ("text cards") turns the
+     panels into cards while <html> has the class "cards"; phones, the light version and pages without
+     JavaScript keep the text in the page. */
+  const CARD_DX = 22, CARD_DY = -14; // from the pin to the top left corner of the card, as for a name bubble
+  const cardAt = beats.map((el) => {
+    const def = ctx.cards[el.dataset.step];
+    const panel = el.querySelector('.panel');
+    return def && panel && 'card' in el.dataset ? { el: panel, def, w: 304, h: 130, shown: '', pos: '' } : null;
+  });
+  // every card of the page must be known here; if one is not, all text stays where it is
+  const cardsOk = mode === 'story' && cardAt.some(Boolean) &&
+    document.querySelectorAll('[data-card]').length === cardAt.filter(Boolean).length;
+  const hiddenBubbles = new Set(cardAt.filter(Boolean).map((c) => c.def.hides));
+  const free = { left: 16, right: 0, top: 0, bottom: 0 }; // where a card may sit, in px of the window
+  const railEl = document.querySelector('.rail'), barEl = document.querySelector('.bar');
+  const corner = new THREE.Vector3();
+  let cardsOn = false;
+  let cardsDirty = true; // the window or a card changed its size: work out the places again
+  let veilShown = '';
+  function measureCards() {
+    if (!cardsOk) return;
+    // the chapter list at the right edge is not shown below 1100 px
+    const rail = railEl && railEl.getClientRects().length ? railEl.getBoundingClientRect() : null;
+    free.right = rail ? rail.left - 14 : size.w - 16;
+    free.top = (barEl ? barEl.getBoundingClientRect().bottom : 0) + 8;
+    free.bottom = viewH - 12;
+    cardAt.forEach((c) => { if (c) { c.w = c.el.offsetWidth || c.w; c.h = c.el.offsetHeight || c.h; } });
+    cardsDirty = true;
+  }
+  // The shift (px) that puts the part and the card of step i in the middle of the free width.
+  // The model and the camera must stand in that step.
+  function shiftFor(i) {
+    const c = cardAt[i];
+    const toX = (v) => (v.x * 0.5 + 0.5) * size.w - viewShift; // place on screen without the present shift
+    c.def.pin.getWorldPosition(wp).project(camera);
+    const pinX = toX(wp);
+    let lo = pinX, hi = pinX + CARD_DX + c.w;
+    for (const [part, a, b] of c.def.focus) {
+      part.updateWorldMatrix(true, false);
+      for (let n = 0; n < 8; n++) {
+        corner.set(n & 1 ? b[0] : a[0], n & 2 ? b[1] : a[1], n & 4 ? b[2] : a[2]).applyMatrix4(part.matrixWorld).project(camera);
+        if (corner.z > 1) continue; // behind the camera
+        const x = toX(corner);
+        if (x < lo) lo = x;
+        if (x > hi) hi = x;
+      }
+    }
+    // Wider than the free width: the right edge, where the card is, stays in view. The 6 px keep the
+    // card off the limit while the camera drifts a little.
+    const want = hi - lo > free.right - free.left - 6 ? free.right - 6 - hi : (free.left + free.right - lo - hi) / 2;
+    return clamp(want, -0.45 * size.w, 0.45 * size.w);
+  }
+  // Works out "vx" for every step: puts the model and the camera into the step, without drift and
+  // without the visitor's turn, and measures. The next drawing puts both back where they belong.
+  function solveCards() {
+    cardsDirty = false;
+    cardsOn = cardsOk && wide.matches;
+    if (cardsOn && viewShift === null) setShift(BASE.vx * size.w);
+    seq.forEach((st, i) => {
+      if (!cardsOn || !cardAt[i]) { st.vx = BASE.vx; return; }
+      pose(st);
+      aim(st, st.az, st.el);
+      st.vx = shiftFor(i) / size.w;
+    });
+  }
+  function layoutCards(s) {
+    if (mode !== 'story') return;
+    const a = s.A.beat, b = s.B.beat; // the two steps that the model is between
+    const share = (i) => (a === b ? (a === i ? 1 : 0) : (a === i ? 1 - s.t : 0) + (b === i ? s.t : 0));
+    // the dark side behind the text at the left fades out while a card step shows
+    const side = (i) => (cardsOn && cardAt[i] ? 0 : 1);
+    const veil = (a === b ? side(a) : side(a) * (1 - s.t) + side(b) * s.t).toFixed(2);
+    if (veil !== veilShown) { stage.style.setProperty('--veil', veil); veilShown = veil; }
+    cardAt.forEach((c, i) => {
+      if (!c) return;
+      // A card shows only while the model is at its step or close to it. While the model moves
+      // from one step to the next there is no card: text that flies along is hard to read.
+      const op = cardsOn ? smooth(0.8, 0.97, share(i)) : 0;
+      if (op < 0.01) {
+        if (c.shown !== '0') { c.el.style.setProperty('--co', '0'); c.el.classList.remove('is-on'); c.shown = '0'; }
+        return;
+      }
+      c.def.pin.getWorldPosition(wp).project(camera);
+      const x0 = (wp.x * 0.5 + 0.5) * size.w + CARD_DX, y0 = (-wp.y * 0.5 + 0.5) * size.h + CARD_DY;
+      // the whole card stays inside the free part of the window
+      const x = Math.round(clamp(x0, free.left, Math.max(free.left, free.right - c.w)));
+      const y = Math.round(clamp(y0, free.top, Math.max(free.top, free.bottom - c.h)));
+      const opText = op.toFixed(2);
+      if (c.shown !== opText) {
+        c.el.style.setProperty('--co', opText);
+        c.el.classList.toggle('is-on', op > 0.5);
+        c.shown = opText;
+      }
+      const pos = x + ',' + y;
+      if (c.pos !== pos) {
+        c.el.style.setProperty('--cx', String(x));
+        c.el.style.setProperty('--cy', String(y));
+        // the line from the part to the card only fits while the card hangs at its pin
+        c.el.classList.toggle('is-moved', Math.abs(x - x0) > 3 || Math.abs(y - y0) > 3);
+        c.pos = pos;
+      }
+    });
+  }
+  if (cardsOk) {
+    document.documentElement.classList.add('cards');
+    const cardSizes = new ResizeObserver(() => { measureCards(); dirty = true; });
+    cardAt.forEach((c) => { if (c) cardSizes.observe(c.el); });
+    wide.addEventListener('change', () => { measureCards(); dirty = true; });
+    // The Tab key can reach a link in a card that is not on screen. The page then goes to the step of
+    // that card, so the visitor sees what has the focus.
+    beats.forEach((el, i) => {
+      if (!cardAt[i]) return;
+      el.addEventListener('focusin', () => {
+        if (cardsOn && Math.abs(fTarget - i) > 0.4) window.scrollTo({ top: anchorsY[i], behavior: 'instant' });
+      });
+    });
+  }
+
   /* ---- screen redraw bookkeeping ---- */
   const crackShape = makeCrack();
   let screenKey = '';
@@ -1268,9 +1436,8 @@ export function mount(stage, site) {
   const cam = new THREE.Vector3();
   const target = new THREE.Vector3();
   const lampAim = { x: 0, z: 0 };
-  function apply(s, time, dt) {
-    const animate = !reduce.matches;
-    // laptop pose
+  // Puts the moving parts where the state says. Only places and turns: no colours, no drawing.
+  function pose(s) {
     P.lid.rotation.x = -s.lid * 112 * DEG;
     P.lid.rotation.z = s.bent * 4 * DEG;
     P.pivot.rotation.x = s.flip * Math.PI;
@@ -1295,8 +1462,6 @@ export function mount(stage, site) {
     P.ssd.position.set(SSD_SLOT.x + out * Math.cos(tip), SSD_SLOT.y + out * Math.sin(tip), 0);
     P.cooler.position.y = 0.042 + 0.3 * ease(s.cooler);
     P.cooler.rotation.z = -0.25 * ease(s.cooler);
-    P.pasteMat.color.copy(PASTE_OLD).lerp(PASTE_NEW, s.paste);
-    P.pasteMat.roughness = lerp(1, 0.3, s.paste);
     // mouse: the top shell lifts off, the old switch goes to the mat, the new one goes in
     const mo = ease(s.mouseOpen);
     P.mouseShell.position.set(0.7 * mo, 0.035 + 0.3 * Math.sin(Math.PI * mo), 0);
@@ -1304,6 +1469,24 @@ export function mount(stage, site) {
     const m1 = smooth(0, 0.5, s.mouseSw), m2 = smooth(0.5, 1, s.mouseSw);
     P.oldSwitch.position.set(lerp(-0.085, -0.55, m1), lerp(0.047, 0, m1) + 0.25 * Math.sin(Math.PI * m1), lerp(-0.3, -0.25, m1));
     P.newSwitch.position.set(lerp(-0.55, -0.085, m2), lerp(0, 0.047, m2) + 0.25 * Math.sin(Math.PI * m2), lerp(0.25, -0.3, m2));
+  }
+  // Points the camera at the target of the state, from the given direction (degrees). Returns the distance.
+  function aim(s, azDeg, elDeg) {
+    const fit = clamp(1.5 / camera.aspect, 1, 2.2);
+    const r = s.r * fit;
+    const az = azDeg * DEG, el = clamp(elDeg, 3, 85) * DEG;
+    target.set(s.tx, s.ty, s.tz);
+    cam.set(Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az)).multiplyScalar(r).add(target);
+    camera.position.copy(cam);
+    camera.lookAt(target);
+    camera.updateMatrixWorld();
+    return r;
+  }
+  function apply(s, time, dt) {
+    const animate = !reduce.matches;
+    pose(s);
+    P.pasteMat.color.copy(PASTE_OLD).lerp(PASTE_NEW, s.paste);
+    P.pasteMat.roughness = lerp(1, 0.3, s.paste);
     if (animate) P.blades.rotation.y += dt * (2 + 10 * s.heat) * (s.flip > 0.98 || s.lens > 0.5 ? 1 : 0);
     if (s.flow !== lastFlow || (animate && s.flow > 0.98)) { ctx.updateTraces(s.flow, time, animate); lastFlow = s.flow; }
     if (keysDirty || P.keyState.missing !== s.missing) {
@@ -1314,16 +1497,12 @@ export function mount(stage, site) {
     refreshScreen(s);
 
     // camera
-    const fit = clamp(1.5 / camera.aspect, 1, 2.2);
-    const r = s.r * fit;
     const drift = animate && !touch && !drag ? 1 : 0;
-    const az = (s.az + yaw + drift * Math.sin(time * 0.23) * 1.4) * DEG;
-    const el = clamp(s.el + pitch + drift * Math.sin(time * 0.17) * 0.5, 3, 85) * DEG;
-    target.set(s.tx, s.ty, s.tz);
-    cam.set(Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az)).multiplyScalar(r).add(target);
-    camera.position.copy(cam);
-    camera.lookAt(target);
-    camera.updateMatrixWorld();
+    const r = aim(s, s.az + yaw + drift * Math.sin(time * 0.23) * 1.4, s.el + pitch + drift * Math.sin(time * 0.17) * 0.5);
+    if (mode === 'story' && wide.matches) {
+      const px = s.vx * size.w;
+      if (viewShift === null || Math.abs(px - viewShift) > 0.05) setShift(px);
+    }
     scene.fog.near = r + 3;
     scene.fog.far = r + 16;
 
@@ -1403,9 +1582,11 @@ export function mount(stage, site) {
       if (show) wipeEl.style.transform = `translateX(${s.thermal * size.w}px)`;
     }
 
-    // callouts
+    layoutCards(s);
+
+    // callouts (a bubble whose part has a text card stays hidden: the card carries the name)
     callouts.forEach((co) => {
-      const w = co.obj ? calloutWeight(s, co.name) : 0;
+      const w = co.obj && !(cardsOn && hiddenBubbles.has(co.name)) ? calloutWeight(s, co.name) : 0;
       if (w < 0.05) {
         if (co.shown !== '0') { co.el.style.opacity = '0'; co.shown = '0'; }
         return;
@@ -1524,6 +1705,7 @@ export function mount(stage, site) {
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
     const time = now / 1000;
+    if (cardsDirty && mode === 'story') { solveCards(); dirty = true; }
     const prevTarget = fTarget;
     if (mode === 'story') fTarget = scrollF();
     const before = fShown;
@@ -1636,7 +1818,7 @@ export function mount(stage, site) {
   document.addEventListener('logic:reveal', () => { introStart = performance.now(); dirty = true; });
 
   resize();
-  if (mode === 'story') { measure(); fTarget = scrollF(); fShown = fTarget; }
+  if (mode === 'story') { measure(); fTarget = scrollF(); fShown = fTarget; solveCards(); }
   // draw once now, so the light version knows the full version is ready
   evaluate(seq, fShown, state);
   apply(state, performance.now() / 1000, 0);
